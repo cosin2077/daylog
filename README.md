@@ -8,6 +8,7 @@
 
 ```sh
 daylog start                 # 开始记录（自动创建配置、准备后台并检查权限）
+daylog restart               # 重启后台（未运行时直接启动，保留暂停与登录自启设置）
 daylog today                 # 查看今天；today yesterday 查看昨天
 daylog report                # 在浏览器打开日／周／月报告
 daylog web                   # 打开本地可视化配置控制台（模型、隐私、采集与 Notion）
@@ -90,7 +91,11 @@ daylog report --from 2026-10-13T14:00:00+08:00 --to 2026-10-13T16:00:00+08:00 --
 
 ## 配置
 
-推荐直接运行 `daylog web` 在浏览器中可视化配置（仅监听本机回环地址，支持深浅双主题与一键重启生效）；也可以在终端通过 `daylog config` 修改：
+推荐直接运行 `daylog web` 在浏览器中可视化配置（仅监听本机回环地址，支持曜石深色／暖纸浅色双主题，保存后自动热重载生效，也可一键进入 `/report` 秒开浏览报告）：
+
+![Daylog 本地可视化配置控制台（演示数据）](docs/assets/web-preview.jpg)
+
+也可以在终端通过 `daylog config` 修改：
 
 ```sh
 daylog config                                  # 查看配置概览（隐藏密钥）
@@ -111,7 +116,7 @@ daylog config --endpoint https://api.example.com/v1/chat/completions --model vis
 | battery | 120 秒 | 30 分钟 | 3 / 6 | 96 / 768 |
 | detailed | 30 秒 | 10 分钟 | 6 / 12 | 288 / 2304 |
 
-自定义 API 需为支持图片的 OpenAI-compatible Chat Completions 接口（填写完整请求 URL），启用后优先使用；加 `--api-fallback` 则仅在本机 Agent 全部失败后使用。密钥读取顺序：`ai.api_key` 明文 → `key_env` 指定的环境变量 → 系统凭据存储。修改后若正在记录，执行 `daylog restart` 生效。完整选项见 `daylog config -h` 和 [命令参考](skills/daylog/references/commands.md)。
+自定义 API 需为支持图片的 OpenAI-compatible Chat Completions 接口（填写完整请求 URL），启用后优先使用；加 `--api-fallback` 则仅在本机 Agent 全部失败后使用。密钥读取顺序：`ai.api_key` 明文 → `key_env` 指定的环境变量 → 系统凭据存储。通过 `daylog web` 或 `daylog config` 修改后会向运行中的后台自动热重载；如需手动重启或重新拉起后台，执行 `daylog restart`。完整选项见 `daylog config -h` 和 [命令参考](skills/daylog/references/commands.md)。
 
 电池供电默认不分析（截图照常保留，插电后整理）；低电量、锁屏、屏幕休眠或严重热压力时暂停采样，不阻止系统睡眠。
 
@@ -139,7 +144,7 @@ daylog analyze --batch 批次ID --retry
 
 ## Notion 每日同步
 
-运行 `daylog notion setup`（终端隐藏输入 Token 和目标页面链接），Daylog 建一个数据库，每天一页，详细活动写在正文。后台每天 00:00 同步前一天，`daylog notion schedule --times 12:00,18:00` 可加白天备份；手动用 `daylog notion sync --date YYYY-MM-DD`，`--dry-run` 先预览。不上传截图。详见 [Notion 同步说明](docs/notion-sync.md)。
+可在 `daylog web` 的「Notion 同步」页直接可视化填写 API Token、目标页面链接、设备名、时区与白天定时同步时间点，或运行 `daylog notion setup`（终端隐藏输入 Token 和目标页面链接）。Daylog 会建一个数据库，每天一页，详细活动写在正文，并支持多台设备（如公司电脑 + 家里电脑）的活动自动按时间轴交叉合并到同一每日页。后台每天 00:00 同步前一天，`daylog notion schedule --times 12:00,18:00` 可加白天备份；手动用 `daylog notion sync --date YYYY-MM-DD`，`--dry-run` 先预览。不上传截图。详见 [Notion 同步说明](docs/notion-sync.md)。
 
 ## 开发
 
