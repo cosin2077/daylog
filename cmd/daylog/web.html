@@ -124,14 +124,18 @@ button{cursor:pointer}
   max-width:1120px;margin:0 auto;padding:26px 24px 120px;
   display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start;
 }
-@media(max-width:860px){
-  .shell{grid-template-columns:1fr;padding:18px 16px 120px;gap:18px}
-  .nav{flex-direction:row;overflow-x:auto;position:static!important;padding-bottom:4px}
-  .nav-item{white-space:nowrap;flex:none}
+.sidebar{
+  position:sticky;top:76px;
+  display:flex;flex-direction:column;gap:14px;
 }
 .nav{
-  position:sticky;top:76px;
   display:flex;flex-direction:column;gap:4px;
+}
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;padding:18px 16px 120px;gap:18px}
+  .sidebar{position:static}
+  .nav{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+  .nav-item{white-space:nowrap;flex:none}
 }
 .nav-item{
   display:flex;align-items:center;gap:10px;
@@ -148,7 +152,7 @@ button{cursor:pointer}
 .nav-item svg{width:16px;height:16px;opacity:.8;flex:none}
 .nav-item.active svg{color:var(--solar);opacity:1}
 .nav-meta{
-  margin-top:16px;padding:12px 13px;border-radius:12px;
+  padding:12px 13px;border-radius:12px;
   border:1px solid var(--line);background:var(--surface);
   font-size:11.5px;color:var(--muted);line-height:1.55;word-break:break-all;
 }
@@ -335,6 +339,8 @@ details.adv summary{
 }
 details.adv summary::-webkit-details-marker{display:none}
 details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
+details.adv .adv-arrow::after{content:"展开 ▾"}
+details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .adv-body{padding:18px}
 
 /* Quick action bar */
@@ -342,15 +348,17 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
 /* Floating Save Bar */
 .savebar{
-  position:fixed;left:50%;bottom:20px;transform:translate(-50%,130%);
+  position:fixed;left:50%;bottom:20px;
+  transform:translate(-50%,calc(100% + 44px));
+  opacity:0;pointer-events:none;
   z-index:50;width:min(680px,calc(100vw - 32px));
   padding:12px 16px;border-radius:16px;
   background:var(--surface-solid);border:1px solid var(--solar);
   box-shadow:0 18px 50px rgba(0,0,0,.55);
   display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
-  transition:transform .22s cubic-bezier(.2,.8,.2,1);
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease;
 }
-.savebar.show{transform:translate(-50%,0)}
+.savebar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .savebar-text{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:580}
 .savebar-dot{width:9px;height:9px;border-radius:50%;background:var(--solar);box-shadow:0 0 10px var(--solar)}
 
@@ -406,7 +414,7 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 </header>
 
 <div class="shell">
-  <aside>
+  <aside class="sidebar">
     <nav class="nav" aria-label="配置导航">
       <button class="nav-item active" data-sec="overview" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -603,6 +611,10 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
         <div class="field">
           <label for="lmstudio-model">已加载的模型 ID</label>
           <input id="lmstudio-model" class="input mono" type="text" placeholder="例如 qwen2.5-vl-7b-instruct">
+          <div class="quick-chips">
+            <button class="quick-chip" type="button" data-pick-lmstudio="qwen2.5-vl-7b-instruct">qwen2.5-vl-7b-instruct</button>
+            <button class="quick-chip" type="button" data-pick-lmstudio="gemma-3-12b-it">gemma-3-12b-it</button>
+          </div>
         </div>
       </div>
 
@@ -790,8 +802,8 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
       <details class="adv">
         <summary>
-          <span>高级微调参数（采样间隔、清晰度与保留天数）</span>
-          <span class="muted">展开 ▾</span>
+          <span>高级微调参数（采样间隔、清晰度、电池策略与保留天数）</span>
+          <span class="muted adv-arrow"></span>
         </summary>
         <div class="adv-body">
           <div class="form-grid">
@@ -804,8 +816,28 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
               <input id="adv-minsave" class="input" type="number" min="10" max="600">
             </div>
             <div class="field">
+              <label for="adv-heartbeat">静止心跳间隔（秒）</label>
+              <input id="adv-heartbeat" class="input" type="number" min="30" max="1800">
+            </div>
+            <div class="field">
               <label for="adv-batch">批次成段时长（秒，300–3600）</label>
               <input id="adv-batch" class="input" type="number" min="300" max="3600" step="60">
+            </div>
+            <div class="field">
+              <label for="adv-target-img">每批目标截图数（1–12）</label>
+              <input id="adv-target-img" class="input" type="number" min="1" max="12">
+            </div>
+            <div class="field">
+              <label for="adv-max-img">每批最多截图数（1–12）</label>
+              <input id="adv-max-img" class="input" type="number" min="1" max="12">
+            </div>
+            <div class="field">
+              <label for="adv-batt-int">电池采样间隔（秒）</label>
+              <input id="adv-batt-int" class="input" type="number" min="10" max="1800">
+            </div>
+            <div class="field">
+              <label for="adv-lowpwr-int">低电量模式采样间隔（秒）</label>
+              <input id="adv-lowpwr-int" class="input" type="number" min="10" max="1800">
             </div>
             <div class="field">
               <label for="adv-height">截图高度（px，360–1080）</label>
@@ -824,6 +856,10 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
               <input id="adv-report-days" class="input" type="number" min="7" max="3650">
             </div>
             <div class="field">
+              <label for="adv-max-day-img">每日最大截图数（1–3072）</label>
+              <input id="adv-max-day-img" class="input" type="number" min="1" max="3072">
+            </div>
+            <div class="field">
               <label for="adv-storage-mb">原始截图空间上限（MiB，≥8）</label>
               <input id="adv-storage-mb" class="input" type="number" min="8" max="4096">
             </div>
@@ -836,22 +872,46 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
     <section id="sec-notion" class="section">
       <div class="sec-head">
         <h1>Notion 自动同步</h1>
-        <p>每天一页自动汇总活动记录，支持多设备按时间交叉合并，绝不上传截图。</p>
+        <p>每天一页自动汇总活动记录，支持多设备按时间交叉合并，绝不上传截图。Token 加密保存于本地 <code class="mono">~/.daylog/integrations/credentials.enc</code>。</p>
       </div>
 
-      <div id="notion-configured" class="card hidden">
+      <div class="card">
         <div class="card-title">
           <div>
-            <h2>已连接 Notion 数据库</h2>
-            <p id="notion-meta" class="mono"></p>
+            <h2 id="notion-card-title">连接 Notion 同步</h2>
+            <p id="notion-meta" class="mono">请填写 Notion API Token 与目标页面链接（需先在目标页面右上角 Connections 授权该 Integration）。</p>
           </div>
-          <span id="notion-badge" class="pill running"><span class="dot"></span><span>已启用</span></span>
+          <span id="notion-badge" class="pill stopped"><span class="dot"></span><span id="notion-badge-text">未配置</span></span>
         </div>
+
         <div class="form-grid">
           <div class="field full">
-            <label for="notion-device">本机设备名称（多设备合并到同一页时用于区分来源）</label>
-            <input id="notion-device" class="input" type="text" placeholder="例如 MacBook Pro">
+            <label for="notion-token">Notion API Token（当前状态：<span id="notion-token-status" class="mono">未配置</span>）</label>
+            <input id="notion-token" class="input mono" type="password" autocomplete="off" placeholder="ntn_... 或 secret_...（保存后自动加密并清空输入框）">
+            <span id="notion-token-hint" class="hint">填写后会立即联网校验目标页面访问权限，并加密保存到本机；已配置时留空表示保持原 Token 不变。</span>
           </div>
+
+          <div class="field full">
+            <label for="notion-page">目标页面链接或 ID（Parent Page）</label>
+            <input id="notion-page" class="input mono" type="text" placeholder="https://www.notion.so/你的页面链接 或 32 位页面 ID">
+            <span class="hint">Daylog 会在此页面下创建每日数据库（每天一页）。</span>
+          </div>
+
+          <div class="field full">
+            <label for="notion-database">已有 Daylog 数据库链接（可选，多设备共用同一库时填写）</label>
+            <input id="notion-database" class="input mono" type="text" placeholder="留空自动创建；多台电脑共用同一每日库时粘贴数据库链接或 ID">
+          </div>
+
+          <div class="field">
+            <label for="notion-device">本机设备名称（多设备合并用）</label>
+            <input id="notion-device" class="input" type="text" placeholder="例如 MacBook Pro（留空默认本机主机名）">
+          </div>
+
+          <div class="field">
+            <label for="notion-timezone">固定时区（IANA 名称）</label>
+            <input id="notion-timezone" class="input mono" type="text" placeholder="Asia/Shanghai">
+          </div>
+
           <div class="field full">
             <label>白天定时覆盖同步时间点（留空则仅每日 00:00 同步前一天）</label>
             <div id="notion-times-chips" class="chips-box"></div>
@@ -859,24 +919,20 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
               <input id="notion-time-input" class="input mono" type="text" placeholder="HH:MM，例如 12:00、18:00、22:00">
               <button id="notion-time-add" class="btn" type="button">添加时间点</button>
             </div>
+            <div class="quick-chips">
+              <button class="quick-chip" type="button" data-pick-ntime="12:00">+ 12:00</button>
+              <button class="quick-chip" type="button" data-pick-ntime="16:00">+ 16:00</button>
+              <button class="quick-chip" type="button" data-pick-ntime="18:00">+ 18:00</button>
+              <button class="quick-chip" type="button" data-pick-ntime="20:00">+ 20:00</button>
+              <button class="quick-chip" type="button" data-pick-ntime="22:00">+ 22:00</button>
+            </div>
           </div>
         </div>
+
         <div class="divider"></div>
         <div class="action-row">
-          <button id="notion-save-btn" class="btn btn-primary" type="button">保存 Notion 设置</button>
-        </div>
-      </div>
-
-      <div id="notion-unconfigured" class="card">
-        <div class="card-title">
-          <div>
-            <h2>尚未连接 Notion</h2>
-            <p>首次接入需要在终端输入一次性 Notion Integration Token（加密保存于本机），完成后即可在此可视化调整同步计划。</p>
-          </div>
-        </div>
-        <div class="code-box">
-          <code class="mono">daylog notion setup --page "https://www.notion.so/你的页面链接"</code>
-          <button id="copy-notion-cmd" class="btn btn-sm" type="button">复制命令</button>
+          <button id="notion-save-btn" class="btn btn-primary" type="button">校验并保存 Notion 设置</button>
+          <button id="notion-toggle-btn" class="btn hidden" type="button">停用同步</button>
         </div>
       </div>
     </section>
@@ -906,6 +962,7 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
   let draft = null;
   let aiMode = 'agent';
   let keyAction = 'keep';
+  let modeModels = { ollama: 'qwen2.5vl:7b', lmstudio: '', api: '' };
   let notionTimesDraft = [];
   let dirty = false;
 
@@ -1039,7 +1096,7 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
     $('stat-state').textContent = stateLabels[st.state] || st.state;
     $('stat-state-sub').textContent = st.running ? (st.pid ? 'PID ' + st.pid : '服务就绪') : '点击下方即可开始记录';
-    const workSec = (st.today_work_time && st.today_work_time.available) ? st.today_work_time.seconds : st.today_estimated_seconds;
+    const workSec = (st.today_work_time && st.today_work_time.available) ? (st.today_work_time.estimated_seconds || 0) : st.today_estimated_seconds;
     $('stat-today').textContent = fmtDur(workSec);
     $('stat-pending').textContent = st.pending + ' 段';
     $('stat-pending-sub').textContent = st.failed_batches > 0 ? (st.failed_batches + ' 段曾失败，将自动重试') : '队列健康';
@@ -1096,16 +1153,16 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
       list.appendChild(row);
     });
 
-    const eff = draft.agent.effort || 'low';
+    const eff = draft.agent.effort === '' ? 'inherit' : (draft.agent.effort || 'low');
     $('effort-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.effort === eff));
     $('agent-timeout').value = draft.agent.timeout_seconds || 180;
     $('ai-fallback-toggle').checked = !!draft.ai.fallback_after_agents;
 
-    $('ollama-model').value = aiMode === 'ollama' ? (draft.ai.model || 'qwen2.5vl:7b') : '';
-    $('lmstudio-model').value = aiMode === 'lmstudio' ? (draft.ai.model || '') : '';
+    $('ollama-model').value = modeModels.ollama;
+    $('lmstudio-model').value = modeModels.lmstudio;
 
     $('api-endpoint').value = draft.ai.endpoint || '';
-    $('api-model').value = draft.ai.model || '';
+    $('api-model').value = modeModels.api;
     $('api-max-req').value = draft.ai.max_requests_per_day || 192;
     renderChips('fallback-chips', draft.ai.fallback_models || [], idx => {
       draft.ai.fallback_models.splice(idx, 1);
@@ -1186,23 +1243,53 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
     $('adv-interval').value = draft.interval_seconds;
     $('adv-minsave').value = draft.min_save_seconds;
+    $('adv-heartbeat').value = draft.heartbeat_seconds;
     $('adv-batch').value = draft.batch_seconds;
+    $('adv-target-img').value = draft.target_images_per_batch;
+    $('adv-max-img').value = draft.max_images_per_batch;
+    $('adv-batt-int').value = draft.power.battery_interval_seconds;
+    $('adv-lowpwr-int').value = draft.power.low_power_interval_seconds;
     $('adv-height').value = draft.height;
     $('adv-quality').value = draft.jpeg_quality;
     $('adv-raw-days').value = draft.raw_retention_days;
     $('adv-report-days').value = draft.report_retention_days;
+    $('adv-max-day-img').value = draft.max_images_per_day;
     $('adv-storage-mb').value = Math.round((draft.max_storage_bytes || 268435456) / (1024 * 1024));
   }
 
   function renderNotion(){
-    const n = serverState.notion;
-    $('notion-configured').classList.toggle('hidden', !n.configured);
-    $('notion-unconfigured').classList.toggle('hidden', !!n.configured);
-    if(!n.configured) return;
-    $('notion-meta').textContent = '时区 ' + (n.timezone || '本地') + ' · 数据库 ' + (n.database_id || '—');
-    $('notion-badge').className = 'pill ' + (n.enabled ? 'running' : 'stopped');
-    $('notion-badge').lastElementChild.textContent = n.enabled ? '已启用' : '已停用';
-    $('notion-device').value = n.device || '';
+    const n = serverState.notion || {};
+    $('notion-card-title').textContent = n.configured ? '已连接 Notion 同步' : '连接 Notion 同步';
+    if(n.configured){
+      $('notion-meta').textContent = '时区 ' + (n.timezone || n.system_timezone || 'Asia/Shanghai') + (n.database_id ? (' · 数据库 ' + n.database_id) : ' · 首次同步时自动创建每日库');
+      $('notion-badge').className = 'pill ' + (n.enabled ? 'running' : 'stopped');
+      $('notion-badge-text').textContent = n.enabled ? '已启用' : '已停用';
+      $('notion-toggle-btn').classList.remove('hidden');
+      $('notion-toggle-btn').textContent = n.enabled ? '停用同步' : '重新启用同步';
+      $('notion-token-status').textContent = n.token_set ? '已加密保存于 credentials.enc' : '未检测到本地加密凭据';
+      $('notion-token-hint').textContent = '留空保持当前 Token 不变；输入新 Token 将立即校验目标页面权限并替换。';
+      $('notion-save-btn').textContent = '保存 Notion 设置';
+    } else {
+      $('notion-meta').textContent = '填写 Notion API Token 与目标页面链接（请先在目标页面右上角 Connections 授权该 Integration）。';
+      $('notion-badge').className = 'pill stopped';
+      $('notion-badge-text').textContent = '未配置';
+      $('notion-toggle-btn').classList.add('hidden');
+      $('notion-token-status').textContent = '未配置';
+      $('notion-token-hint').textContent = '填写后会立即联网校验目标页面访问权限，并加密保存到本地 credentials.enc。';
+      $('notion-save-btn').textContent = '校验并启用 Notion 同步';
+    }
+    if(!$('notion-page').matches(':focus')){
+      $('notion-page').value = n.parent_page ? ('https://www.notion.so/' + n.parent_page) : '';
+    }
+    if(!$('notion-database').matches(':focus')){
+      $('notion-database').value = n.database_id || '';
+    }
+    if(!$('notion-device').matches(':focus')){
+      $('notion-device').value = n.device || '';
+    }
+    if(!$('notion-timezone').matches(':focus')){
+      $('notion-timezone').value = n.timezone || n.system_timezone || 'Asia/Shanghai';
+    }
     renderChips('notion-times-chips', notionTimesDraft, idx => {
       notionTimesDraft.splice(idx, 1);
       renderNotion();
@@ -1217,19 +1304,20 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
     if(m === 'agent'){
       draft.agent.enabled = true;
       draft.ai.enabled = !!draft.ai.fallback_after_agents;
+      draft.ai.model = modeModels.api;
     } else if(m === 'ollama'){
       draft.agent.enabled = false;
       draft.ai.enabled = true;
       draft.ai.fallback_after_agents = false;
       draft.ai.endpoint = defs.ollama_endpoint;
-      if(!draft.ai.model || draft.ai.model.startsWith('gpt-') || draft.ai.model.startsWith('claude-')){
-        draft.ai.model = 'qwen2.5vl:7b';
-      }
+      if(!modeModels.ollama) modeModels.ollama = 'qwen2.5vl:7b';
+      draft.ai.model = modeModels.ollama;
     } else if(m === 'lmstudio'){
       draft.agent.enabled = false;
       draft.ai.enabled = true;
       draft.ai.fallback_after_agents = false;
       draft.ai.endpoint = defs.lmstudio_endpoint;
+      draft.ai.model = modeModels.lmstudio;
     } else if(m === 'api'){
       draft.agent.enabled = false;
       draft.ai.enabled = true;
@@ -1237,6 +1325,7 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
       if(draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint){
         draft.ai.endpoint = '';
       }
+      draft.ai.model = modeModels.api;
     }
     setDirty(true);
     renderAI();
@@ -1255,16 +1344,23 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
     renderAI();
   });
 
-  $('ollama-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+  $('ollama-model').addEventListener('input', e => { modeModels.ollama = e.target.value.trim(); draft.ai.model = modeModels.ollama; setDirty(true); });
   document.querySelectorAll('[data-pick-ollama]').forEach(b => b.addEventListener('click', () => {
-    draft.ai.model = b.dataset.pickOllama;
-    $('ollama-model').value = draft.ai.model;
+    modeModels.ollama = b.dataset.pickOllama;
+    draft.ai.model = modeModels.ollama;
+    $('ollama-model').value = modeModels.ollama;
     setDirty(true);
   }));
-  $('lmstudio-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+  $('lmstudio-model').addEventListener('input', e => { modeModels.lmstudio = e.target.value.trim(); draft.ai.model = modeModels.lmstudio; setDirty(true); });
+  document.querySelectorAll('[data-pick-lmstudio]').forEach(b => b.addEventListener('click', () => {
+    modeModels.lmstudio = b.dataset.pickLmstudio;
+    draft.ai.model = modeModels.lmstudio;
+    $('lmstudio-model').value = modeModels.lmstudio;
+    setDirty(true);
+  }));
 
   $('api-endpoint').addEventListener('input', e => { draft.ai.endpoint = e.target.value.trim(); setDirty(true); });
-  $('api-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+  $('api-model').addEventListener('input', e => { modeModels.api = e.target.value.trim(); draft.ai.model = modeModels.api; setDirty(true); });
   $('api-max-req').addEventListener('input', e => { draft.ai.max_requests_per_day = Number(e.target.value) || 192; setDirty(true); });
 
   function addFallback(){
@@ -1340,33 +1436,54 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
   $('adv-interval').addEventListener('input', e => { draft.interval_seconds = Number(e.target.value) || 30; setDirty(true); });
   $('adv-minsave').addEventListener('input', e => { draft.min_save_seconds = Number(e.target.value) || 90; setDirty(true); });
+  $('adv-heartbeat').addEventListener('input', e => { draft.heartbeat_seconds = Number(e.target.value) || 300; setDirty(true); });
   $('adv-batch').addEventListener('input', e => { draft.batch_seconds = Number(e.target.value) || 900; setDirty(true); });
+  $('adv-target-img').addEventListener('input', e => { draft.target_images_per_batch = Number(e.target.value) || 4; setDirty(true); });
+  $('adv-max-img').addEventListener('input', e => { draft.max_images_per_batch = Number(e.target.value) || 8; setDirty(true); });
+  $('adv-batt-int').addEventListener('input', e => { draft.power.battery_interval_seconds = Number(e.target.value) || 120; setDirty(true); });
+  $('adv-lowpwr-int').addEventListener('input', e => { draft.power.low_power_interval_seconds = Number(e.target.value) || 180; setDirty(true); });
   $('adv-height').addEventListener('input', e => { draft.height = Number(e.target.value) || 720; setDirty(true); });
   $('adv-quality').addEventListener('input', e => { draft.jpeg_quality = Number(e.target.value) || 60; setDirty(true); });
   $('adv-raw-days').addEventListener('input', e => { draft.raw_retention_days = Number(e.target.value) || 3; setDirty(true); });
   $('adv-report-days').addEventListener('input', e => { draft.report_retention_days = Number(e.target.value) || 90; setDirty(true); });
+  $('adv-max-day-img').addEventListener('input', e => { draft.max_images_per_day = Number(e.target.value) || 1536; setDirty(true); });
   $('adv-storage-mb').addEventListener('input', e => { draft.max_storage_bytes = Math.max(8, Number(e.target.value) || 256) * 1024 * 1024; setDirty(true); });
 
   // Notion bindings
-  function addNotionTime(){
-    const v = $('notion-time-input').value.trim();
+  function addNotionTimeVal(v){
+    v = (v || '').trim();
     if(!/^\d{2}:\d{2}$/.test(v)){ toast('时间格式须为 HH:MM，例如 18:00', 'err'); return; }
     if(!notionTimesDraft.includes(v)){ notionTimesDraft.push(v); notionTimesDraft.sort(); }
-    $('notion-time-input').value = '';
     renderNotion();
   }
-  $('notion-time-add').addEventListener('click', addNotionTime);
-  $('notion-time-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addNotionTime(); } });
+  $('notion-time-add').addEventListener('click', () => { addNotionTimeVal($('notion-time-input').value); $('notion-time-input').value = ''; });
+  $('notion-time-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addNotionTimeVal($('notion-time-input').value); $('notion-time-input').value = ''; } });
+  document.querySelectorAll('[data-pick-ntime]').forEach(b => b.addEventListener('click', () => addNotionTimeVal(b.dataset.pickNtime)));
   $('notion-save-btn').addEventListener('click', async () => {
+    const btn = $('notion-save-btn');
+    btn.disabled = true;
     try{
-      const res = await apiPost('/api/notion', { device: $('notion-device').value.trim(), sync_times: notionTimesDraft });
+      const res = await apiPost('/api/notion', {
+        token: $('notion-token').value.trim(),
+        page: $('notion-page').value.trim(),
+        database: $('notion-database').value.trim(),
+        device: $('notion-device').value.trim(),
+        timezone: $('notion-timezone').value.trim(),
+        sync_times: notionTimesDraft
+      });
+      $('notion-token').value = '';
       applyServerState(res.state, false);
       toast(res.message || 'Notion 设置已保存', 'ok');
     }catch(err){ toast(err.message, 'err'); }
+    finally{ btn.disabled = false; }
   });
-  $('copy-notion-cmd').addEventListener('click', () => {
-    navigator.clipboard && navigator.clipboard.writeText('daylog notion setup --page "https://www.notion.so/你的页面链接"');
-    toast('已复制终端命令', 'ok');
+  $('notion-toggle-btn').addEventListener('click', async () => {
+    const enabled = !(serverState.notion && serverState.notion.enabled);
+    try{
+      const res = await apiPost('/api/notion', { enabled });
+      applyServerState(res.state, false);
+      toast(res.message || 'Notion 状态已更新', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
   });
 
   // Save & Discard config
@@ -1434,6 +1551,11 @@ details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
       delete draft.api_key_set;
       delete draft.api_key_source;
       aiMode = detectAIMode(draft, st.defaults);
+      modeModels = {
+        ollama: aiMode === 'ollama' ? (draft.ai.model || 'qwen2.5vl:7b') : 'qwen2.5vl:7b',
+        lmstudio: aiMode === 'lmstudio' ? (draft.ai.model || '') : '',
+        api: (aiMode === 'api' || (aiMode === 'agent' && draft.ai.fallback_after_agents)) ? (draft.ai.model || '') : ''
+      };
       keyAction = 'keep';
       setDirty(false);
     }

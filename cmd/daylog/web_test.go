@@ -153,4 +153,13 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 forget, got %d: %s", rec.Code, rec.Body.String())
 	}
+
+	// 8. POST /api/notion requires token on initial setup and rejects invalid input cleanly.
+	req = httptest.NewRequest(http.MethodPost, "/api/notion", strings.NewReader(`{"page":"https://www.notion.so/0123456789abcdef0123456789abcdef","timezone":"Asia/Shanghai"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Notion API Token") {
+		t.Fatalf("expected 400 requiring Notion API Token, got %d: %s", rec.Code, rec.Body.String())
+	}
 }

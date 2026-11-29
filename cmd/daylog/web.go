@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"daylog/internal/credentials"
+	"daylog/internal/exports"
 	"daylog/internal/journal"
 	"daylog/internal/native"
 	"daylog/internal/notion"
@@ -53,13 +55,17 @@ type webConfigResponse struct {
 }
 
 type webNotionState struct {
-	Configured bool     `json:"configured"`
-	Enabled    bool     `json:"enabled"`
-	Layout     string   `json:"layout,omitempty"`
-	Device     string   `json:"device,omitempty"`
-	Timezone   string   `json:"timezone,omitempty"`
-	SyncTimes  []string `json:"sync_times,omitempty"`
-	DatabaseID string   `json:"database_id,omitempty"`
+	Configured     bool     `json:"configured"`
+	Enabled        bool     `json:"enabled"`
+	Layout         string   `json:"layout,omitempty"`
+	ParentPage     string   `json:"parent_page,omitempty"`
+	Device         string   `json:"device,omitempty"`
+	Timezone       string   `json:"timezone,omitempty"`
+	SystemTimezone string   `json:"system_timezone"`
+	Since          string   `json:"since,omitempty"`
+	SyncTimes      []string `json:"sync_times,omitempty"`
+	DatabaseID     string   `json:"database_id,omitempty"`
+	TokenSet       bool     `json:"token_set"`
 }
 
 type webStatusState struct {
@@ -105,8 +111,14 @@ type webConfigSaveRequest struct {
 }
 
 type webNotionSaveRequest struct {
+	Page      string   `json:"page"`
+	Database  string   `json:"database"`
+	Token     string   `json:"token"`
 	Device    string   `json:"device"`
+	Timezone  string   `json:"timezone"`
+	Since     string   `json:"since"`
 	SyncTimes []string `json:"sync_times"`
+	Enabled   *bool    `json:"enabled,omitempty"`
 }
 
 func webCommand(ctx context.Context, s *journal.Store, args []string) error {
@@ -396,18 +408,27 @@ func (ws *webServer) readDaemonStatus() webStatusState {
 }
 
 func (ws *webServer) readNotionState() webNotionState {
+	sysTZ := notion.SystemTimezone()
+	if sysTZ == "" {
+		sysTZ = "Asia/Shanghai"
+	}
 	settings, err := notion.ReadSettings(ws.store.Root)
 	if err != nil {
-		return webNotionState{Configured: false}
+		return webNotionState{Configured: false, SystemTimezone: sysTZ}
 	}
+	tokenSet, _ := (credentials.Store{Root: ws.store.Root}).Exists(settings.SecretName())
 	return webNotionState{
-		Configured: true,
-		Enabled:    settings.Enabled,
-		Layout:     settings.Layout,
-		Device:     settings.DeviceName,
-		Timezone:   settings.Timezone,
-		SyncTimes:  settings.SyncTimes,
-		DatabaseID: settings.DailyDatabase,
+		Configured:     true,
+		Enabled:        settings.Enabled,
+		Layout:         settings.Layout,
+		ParentPage:     settings.ParentPage,
+		Device:         settings.DeviceName,
+		Timezone:       settings.Timezone,
+		SystemTimezone: sysTZ,
+		Since:          settings.Since,
+		SyncTimes:      settings.SyncTimes,
+		DatabaseID:     settings.DailyDatabase,
+		TokenSet:       tokenSet,
 	}
 }
 
@@ -607,25 +628,137 @@ func (ws *webServer) handleForget(w http.ResponseWriter, r *http.Request) {
 
 func (ws *webServer) handleSaveNotion(w http.ResponseWriter, r *http.Request) {
 	var req webNotionSaveRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, 16384)).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32768)).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
 		return
 	}
-	settings, err := notion.ReadSettings(ws.store.Root)
-	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, "Notion 尚未配置，请先在终端运行 daylog notion setup")
+	existing, readErr := notion.ReadSettings(ws.store.Root)
+	hasExisting := readErr == nil && existing.Layout == notion.DailyLayout
+
+	// Toggle-only shortcut when already configured and no setup fields changed.
+	if req.Enabled != nil && hasExisting && strings.TrimSpace(req.Token) == "" && strings.TrimSpace(req.Page) == "" && req.SyncTimes == nil && strings.TrimSpace(req.Device) == "" && strings.TrimSpace(req.Database) == "" {
+		existing.Enabled = *req.Enabled
+		if err := notion.SaveSettings(ws.store.Root, existing); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "更新 Notion 状态失败："+err.Error())
+			return
+		}
+		state, _ := ws.buildState()
+		msg := "已重新启用 Notion 自动同步"
+		if !existing.Enabled {
+			msg = "已停用 Notion 自动同步（配置与凭据已保留）"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg, "state": state})
 		return
 	}
-	times, err := notion.ParseSyncTimes(strings.Join(req.SyncTimes, ","))
+
+	page := strings.TrimSpace(req.Page)
+	if page == "" && hasExisting {
+		page = existing.ParentPage
+	}
+	if page == "" {
+		writeJSONError(w, http.StatusBadRequest, "请填写 Notion 目标页面链接或页面 ID")
+		return
+	}
+	zone := strings.TrimSpace(req.Timezone)
+	if zone == "" {
+		if hasExisting && existing.Timezone != "" {
+			zone = existing.Timezone
+		} else {
+			zone = notion.SystemTimezone()
+		}
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "时区无效，请使用 IANA 时区名称，例如 Asia/Shanghai")
+		return
+	}
+	now := time.Now().In(location)
+	since := strings.TrimSpace(req.Since)
+	if since == "" {
+		if hasExisting && existing.Since != "" {
+			since = existing.Since
+		} else {
+			since = now.AddDate(0, 0, -1).Format("2006-01-02")
+		}
+	}
+	start, err := exports.ValidateDay(since, location)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	settings.SyncTimes = times
-	if dev := strings.TrimSpace(req.Device); dev != "" {
-		settings.DeviceName = dev
+	if start.After(now) {
+		writeJSONError(w, http.StatusBadRequest, "开始日期不能晚于今天")
+		return
 	}
-	if err := notion.SaveSettings(ws.store.Root, settings); err != nil {
+	proposed, err := notion.NewSettings(page, zone, since)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if hasExisting && existing.ParentPage == proposed.ParentPage {
+		proposed.SourceID = existing.SourceID
+		proposed.DailyDatabase = existing.DailyDatabase
+		proposed.DailySource = existing.DailySource
+		proposed.Enabled = existing.Enabled
+		proposed.DeviceName = existing.DeviceName
+		proposed.SyncTimes = existing.SyncTimes
+	}
+	if req.Enabled != nil {
+		proposed.Enabled = *req.Enabled
+	}
+	if dev := strings.TrimSpace(req.Device); dev != "" {
+		validated, err := notion.ValidateDeviceName(dev)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		proposed.DeviceName = validated
+	}
+	if db := strings.TrimSpace(req.Database); db != "" {
+		if db != proposed.DailyDatabase {
+			parsedDB, err := notion.ParsePage(db)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, "已有数据库链接格式无效："+err.Error())
+				return
+			}
+			proposed.DailyDatabase = parsedDB
+			proposed.DailySource = ""
+		}
+	}
+	if req.SyncTimes != nil {
+		times, err := notion.ParseSyncTimes(strings.Join(req.SyncTimes, ","))
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		proposed.SyncTimes = times
+	}
+
+	token := strings.TrimSpace(req.Token)
+	if token != "" {
+		if len(token) > 2560 || strings.ContainsAny(token, "\x00\r\n") {
+			writeJSONError(w, http.StatusBadRequest, "Notion API Token 须为不超过 2560 字节的单行文本")
+			return
+		}
+		client := notion.NewClient(token)
+		checkCtx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		checkErr := client.CheckParent(checkCtx, proposed.ParentPage)
+		cancel()
+		if checkErr != nil {
+			writeJSONError(w, http.StatusBadRequest, "Notion Token 或目标页面校验失败："+checkErr.Error())
+			return
+		}
+		if err := newIntegrationSecrets(ws.store.Root).Set(proposed.SecretName(), token); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "加密保存 Notion Token 失败："+err.Error())
+			return
+		}
+		proposed.Enabled = true
+	} else if !hasExisting {
+		writeJSONError(w, http.StatusBadRequest, "首次配置 Notion 请填写 Notion API Token")
+		return
+	}
+
+	if err := notion.SaveSettings(ws.store.Root, proposed); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "保存 Notion 配置失败："+err.Error())
 		return
 	}
@@ -634,9 +767,13 @@ func (ws *webServer) handleSaveNotion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	msg := "Notion 同步设置已保存并实时生效"
+	if token != "" {
+		msg = "Notion API Token 已校验并加密保存，自动同步已启用"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
-		"message": "Notion 同步设置已保存",
+		"message": msg,
 		"state":   state,
 	})
 }
