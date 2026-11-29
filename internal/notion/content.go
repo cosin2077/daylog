@@ -49,61 +49,12 @@ func timeLabel(at time.Time) string {
 // Plain, date-local observations are the export. Model explanations are not
 // promoted to confirmed time, and technical metadata stays in local state.
 func renderDay(day exports.Day) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n记录日期：%s；时区：%s。", recordHeading, day.Date, readableText(day.Timezone))
-	if day.Ongoing {
-		b.WriteString("今天尚未结束，本页为当前已有记录，之后会继续补齐。")
-	}
-	fmt.Fprintf(&b, "\n\n已整理 %d 段，%d 条活动；待补齐 %d 段（其中失败 %d 段），未封批图片 %d 张。", day.AnalyzedBatches, len(day.Activities), day.PendingBatches, day.FailedBatches, day.DraftFrames)
-	if day.WorkTime.Available {
-		fmt.Fprintf(&b, "\n\n电脑工作估时：%s；已归类任务 %s，仅能确定应用 %s，其他未归类 %s。仅应用和其他未归类都已计入工作估时，不代表已确认具体任务；这里只统计已整理来源。按采集时的无输入阈值处理离开，锁屏、息屏及休眠不计工作，采集异常不推断为离开。", readableSeconds(day.WorkTime.EstimatedSeconds), readableSeconds(day.WorkTime.ClassifiedSeconds), readableSeconds(day.WorkTime.AppAttributedSeconds), readableSeconds(day.WorkTime.OtherUnclassifiedSeconds))
-	}
-	fmt.Fprintf(&b, "\n\n已归类活动估时：%s；其中插值 %s、邻接推断 %s，均已包含在已归类估时中，不应再次相加。任务估时缺口 %s；旧版范围覆盖 %s 单列。采集空白不等于休息，估时不等于确认工时。", readableSeconds(day.EstimatedSeconds), readableSeconds(day.InterpolatedSeconds), readableSeconds(day.InferredSeconds), readableSeconds(day.UnknownSeconds), readableSeconds(day.LegacyCoverageSeconds))
-	for _, a := range day.Activities {
-		when := timeLabel(a.Start)
-		if a.End.After(a.Start) {
-			when += "–" + timeLabel(a.End)
-		}
-		fmt.Fprintf(&b, "\n\n### %s｜%s", when, readableText(a.Title))
-		if a.Summary != "" {
-			fmt.Fprintf(&b, "\n\n%s", readableText(a.Summary))
-		}
-		if a.Task != "" && a.Task != a.Title {
-			fmt.Fprintf(&b, "\n\n任务：%s。", readableText(a.Task))
-		}
-		fmt.Fprintf(&b, "\n\n类别：%s；应用：%s。", readableText(a.Category), readableText(strings.Join(a.Apps, "、")))
-		switch {
-		case a.DurationMethod == "legacy_model_range":
-			b.WriteString("旧版范围，未计入新的观察估时。")
-		case a.EstimatedSeconds == 0:
-			b.WriteString("持续时长未估计；单个观察点不分配时长。")
-		default:
-			fmt.Fprintf(&b, "估计投入 %s。", readableSeconds(a.EstimatedSeconds))
-		}
-		if len(a.Spans) > 1 || a.InferredSeconds > 0 || a.InterpolatedSeconds > 0 {
-			var parts []string
-			for _, span := range a.Spans {
-				part := timeLabel(span.Start) + "–" + timeLabel(span.End)
-				if span.Inferred {
-					part += "（邻接推断）"
-				} else if span.Interpolated {
-					part += "（关键帧插值）"
-				}
-				parts = append(parts, part)
-			}
-			fmt.Fprintf(&b, "\n\n估时区间：%s。", strings.Join(parts, "、"))
-		}
-		if len(a.Actions) > 0 {
-			fmt.Fprintf(&b, "\n\n具体动作：%s。", readableText(strings.Join(a.Actions, "；")))
-		}
-		if a.Confidence == "low" {
-			b.WriteString("\n\n本条活动判断的置信度较低。")
-		}
-		if len(a.Uncertainties) > 0 {
-			fmt.Fprintf(&b, "\n\n不确定性：%s", readableText(strings.Join(a.Uncertainties, "；")))
-		}
-	}
-	return b.String()
+	return renderDayForDevice(day, "")
+}
+
+func renderDayForDevice(day exports.Day, device string) string {
+	content, _ := mergeManagedContent(parsedManaged{}, day, device, true)
+	return content
 }
 
 func canonicalMarkdown(value string) string {
@@ -143,38 +94,52 @@ func managedContent(markdown string) (string, error) {
 	return strings.TrimRight(markdown[start[0][0]:end[0][0]], "\n"), nil
 }
 
-func (s *Service) updateContent(ctx context.Context, pageID, generated string) error {
+func (s *Service) readManaged(ctx context.Context, pageID string) (string, error) {
 	path := "/pages/" + pageID + "/markdown"
 	current, err := s.Client.request(ctx, "GET", path, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if current["truncated"] == true || len(items(current["unknown_block_ids"])) > 0 {
-		return errors.New("Notion 正文未完整读取，已保留云端内容；请检查页面大小和访问权限")
+		return "", errors.New("Notion 正文未完整读取，已保留云端内容；请检查页面大小和访问权限")
 	}
-	old, err := managedContent(str(current["markdown"]))
-	if err != nil {
-		return err
+	return managedContent(str(current["markdown"]))
+}
+
+func (s *Service) syncContent(ctx context.Context, pageID string, day exports.Day, device string, hadLocalReceipt bool) (string, error) {
+	path := "/pages/" + pageID + "/markdown"
+	for attempt := 0; attempt < 3; attempt++ {
+		old, err := s.readManaged(ctx, pageID)
+		if err != nil {
+			return "", err
+		}
+		remote := parseManagedSection(old)
+		merged, status := mergeManagedContent(remote, day, device, hadLocalReceipt)
+		if canonicalMarkdown(old) == canonicalMarkdown(merged) {
+			return status, nil
+		}
+		updated, err := s.Client.request(ctx, "PATCH", path, map[string]any{
+			"type": "update_content", "update_content": map[string]any{"content_updates": []any{
+				map[string]any{"old_str": old, "new_str": merged},
+			}},
+		})
+		if err != nil {
+			var apiErr *Error
+			if errors.As(err, &apiErr) && apiErr.Status == 400 && apiErr.Code == "validation_error" && attempt < 2 {
+				continue
+			}
+			return "", err
+		}
+		if updated["truncated"] == true || len(items(updated["unknown_block_ids"])) > 0 {
+			return "", errors.New("Notion 已响应写入但未返回完整正文，下次同步会重新核验")
+		}
+		actual, err := managedContent(str(updated["markdown"]))
+		if err != nil || canonicalMarkdown(actual) != canonicalMarkdown(merged) {
+			return "", errors.New("Notion 正文写入尚未完整确认，下次同步会重新核验")
+		}
+		return status, nil
 	}
-	if canonicalMarkdown(old) == canonicalMarkdown(generated) {
-		return nil
-	}
-	updated, err := s.Client.request(ctx, "PATCH", path, map[string]any{
-		"type": "update_content", "update_content": map[string]any{"content_updates": []any{
-			map[string]any{"old_str": old, "new_str": generated},
-		}},
-	})
-	if err != nil {
-		return err
-	}
-	if updated["truncated"] == true || len(items(updated["unknown_block_ids"])) > 0 {
-		return errors.New("Notion 已响应写入但未返回完整正文，下次同步会重新核验")
-	}
-	actual, err := managedContent(str(updated["markdown"]))
-	if err != nil || canonicalMarkdown(actual) != canonicalMarkdown(generated) {
-		return errors.New("Notion 正文写入尚未完整确认，下次同步会重新核验")
-	}
-	return nil
+	return "", errors.New("Notion 正文并发更新冲突，请稍后重试")
 }
 
 func (c *Client) children(ctx context.Context, parent string) ([]map[string]any, error) {

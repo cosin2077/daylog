@@ -14,6 +14,7 @@ import (
 
 type receipt struct {
 	Pending bool   `json:"pending"`
+	Adopted bool   `json:"adopted,omitempty"`
 	ID      string `json:"id,omitempty"`
 }
 
@@ -64,6 +65,10 @@ func writeReceipts(path string, records map[string]receipt) error {
 	return journal.WriteJSON(path, records)
 }
 func (s *Service) createOnce(ctx context.Context, key, path string, body any, find func() (map[string]any, error)) (map[string]any, error) {
+	return s.createOnceWithAdopt(ctx, key, path, body, find, nil)
+}
+
+func (s *Service) createOnceWithAdopt(ctx context.Context, key, path string, body any, find func() (map[string]any, error), adopt func(map[string]any) (bool, error)) (map[string]any, error) {
 	file := s.receiptFile(key)
 	records, err := readReceipts(file)
 	if err != nil {
@@ -74,15 +79,26 @@ func (s *Service) createOnce(ctx context.Context, key, path string, body any, fi
 		return nil, err
 	} else if found != nil {
 		if path == "/pages" {
+			adopted := r.Adopted
 			if r.ID == "" && !r.Pending {
-				return nil, &Error{Code: "unknown_owner"}
+				if adopt == nil {
+					return nil, &Error{Code: "unknown_owner"}
+				}
+				ok, adoptErr := adopt(found)
+				if adoptErr != nil {
+					return nil, adoptErr
+				}
+				if !ok {
+					return nil, &Error{Code: "unknown_owner"}
+				}
+				adopted = true
 			}
 			if r.ID != "" && !sameID(r.ID, str(found["id"])) {
 				return nil, &Error{Code: "duplicate"}
 			}
-			// A query can reconcile a lost create response. Save the confirmed
-			// page identity before any further update of that page.
-			records[key] = receipt{ID: str(found["id"])}
+			// A query can reconcile a lost create response or record a newly
+			// joined multi-device daily page before any further update.
+			records[key] = receipt{ID: str(found["id"]), Adopted: adopted}
 			if err = writeReceipts(file, records); err != nil {
 				return nil, err
 			}

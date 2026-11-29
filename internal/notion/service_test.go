@@ -28,6 +28,7 @@ type fakeAPI struct {
 	markdown                 map[string]string
 	markdownPatches          int
 	dropMarkdown, truncated  bool
+	onNextMarkdownPatch      func(pageID string)
 	posts, patches, requests int
 	dropNext, quota          bool
 }
@@ -122,6 +123,11 @@ func fakeClient(t *testing.T) (*Client, *fakeAPI) {
 		case strings.HasPrefix(path, "/pages/") && strings.HasSuffix(path, "/markdown"):
 			id := strings.TrimSuffix(strings.TrimPrefix(path, "/pages/"), "/markdown")
 			if r.Method == "PATCH" {
+				if f.onNextMarkdownPatch != nil {
+					hook := f.onNextMarkdownPatch
+					f.onNextMarkdownPatch = nil
+					hook(id)
+				}
 				if body["type"] != "update_content" || body["replace_content"] != nil {
 					t.Error("whole page body overwritten")
 				}

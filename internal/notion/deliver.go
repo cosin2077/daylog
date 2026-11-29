@@ -50,12 +50,38 @@ func (s *Service) Deliver(ctx context.Context, day exports.Day) (string, error) 
 		}
 		return nil, nil
 	}
-	generated := renderDay(day)
-	page, err := s.createOnce(ctx, s.syncKey("day", day.Date, day.Timezone), "/pages", map[string]any{
+	key := s.syncKey("day", day.Date, day.Timezone)
+	ownedLegacyOrigin := false
+	if existingReceipts, readErr := readReceipts(s.receiptFile(key)); readErr == nil {
+		r := existingReceipts[key]
+		ownedLegacyOrigin = (r.ID != "" || r.Pending) && !r.Adopted
+	}
+	device := s.Settings.DeviceName
+	myKey := canonicalMarkdown(device)
+	adopt := func(found map[string]any) (bool, error) {
+		id := str(found["id"])
+		if id == "" || found["in_trash"] == true || found["is_archived"] == true {
+			return false, errors.New("Notion 日志页面已移入回收站或不可用，请恢复后重试")
+		}
+		old, err := s.readManaged(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		if myKey == "" {
+			return false, nil
+		}
+		remote := parseManagedSection(old)
+		if remote.hasDevice(myKey) {
+			return false, nil
+		}
+		return true, nil
+	}
+	generated := renderDayForDevice(day, device)
+	page, err := s.createOnceWithAdopt(ctx, key, "/pages", map[string]any{
 		"parent":     map[string]any{"type": "data_source_id", "data_source_id": s.Settings.DailySource},
 		"properties": dayProperties(day, "待补齐"),
 		"markdown":   generated + "\n\n" + notesHeading + "\n\n可在这里添加个人备注；Daylog 更新上面的活动记录时会保留本区域。",
-	}, find)
+	}, find, adopt)
 	if err != nil {
 		return "", err
 	}
@@ -67,12 +93,9 @@ func (s *Service) Deliver(ctx context.Context, day exports.Day) (string, error) 
 	if _, err = s.Client.request(ctx, "PATCH", "/pages/"+pageID, map[string]any{"properties": dayProperties(day, "待补齐")}); err != nil {
 		return "", err
 	}
-	if err = s.updateContent(ctx, pageID, generated); err != nil {
+	status, err := s.syncContent(ctx, pageID, day, device, ownedLegacyOrigin)
+	if err != nil {
 		return "", err
-	}
-	status := "已整理"
-	if day.Ongoing || day.PendingBatches > 0 || day.FailedBatches > 0 || day.DraftFrames > 0 {
-		status = "待补齐"
 	}
 	final, err := s.Client.request(ctx, "PATCH", "/pages/"+pageID, map[string]any{"properties": dayProperties(day, status)})
 	if err != nil {

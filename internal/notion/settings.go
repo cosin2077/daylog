@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 	_ "time/tzdata"
+	"unicode/utf8"
 
 	"daylog/internal/journal"
 )
@@ -22,6 +24,7 @@ type Settings struct {
 	Layout           string   `json:"layout,omitempty"`
 	Enabled          bool     `json:"enabled"`
 	SourceID         string   `json:"source_id"`
+	DeviceName       string   `json:"device_name,omitempty"`
 	ParentPage       string   `json:"parent_page"`
 	DailyDatabase    string   `json:"daily_database,omitempty"`
 	DailySource      string   `json:"daily_source,omitempty"`
@@ -53,6 +56,13 @@ func ReadSettings(root string) (Settings, error) {
 	}
 	if !sourceID.MatchString(s.SourceID) {
 		return s, errors.New("Notion 配置中的来源标识无效")
+	}
+	if s.DeviceName != "" {
+		normalized, err := ValidateDeviceName(s.DeviceName)
+		if err != nil {
+			return s, err
+		}
+		s.DeviceName = normalized
 	}
 	if _, err = ParsePage(s.ParentPage); err != nil {
 		return s, err
@@ -167,7 +177,48 @@ func NewSettings(parent, zone, since string) (Settings, error) {
 	if _, err = rand.Read(b); err != nil {
 		return Settings{}, err
 	}
-	return Settings{Layout: DailyLayout, SourceID: hex.EncodeToString(b), ParentPage: id, Timezone: zone, Since: since}, nil
+	return Settings{Layout: DailyLayout, SourceID: hex.EncodeToString(b), DeviceName: DefaultDeviceName(), ParentPage: id, Timezone: zone, Since: since}, nil
+}
+
+func ValidateDeviceName(raw string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if name == "" {
+		return "", errors.New("设备名称不能为空")
+	}
+	if strings.ContainsAny(raw, "\x00\r\n；。") {
+		return "", errors.New("设备名称不能包含换行符或中文分号、句号")
+	}
+	if utf8.RuneCountInString(name) > 64 {
+		return "", errors.New("设备名称不能超过 64 个字符")
+	}
+	return name, nil
+}
+
+func DefaultDeviceName() string {
+	if host, err := os.Hostname(); err == nil {
+		host = strings.TrimSpace(host)
+		if len(host) > 6 && strings.EqualFold(host[len(host)-6:], ".local") {
+			host = host[:len(host)-6]
+		}
+		host = strings.NewReplacer("\x00", "", "\r", "", "\n", "", "\t", " ", "；", "", "。", "").Replace(host)
+		host = strings.Join(strings.Fields(host), " ")
+		if runes := []rune(host); len(runes) > 64 {
+			host = strings.TrimSpace(string(runes[:64]))
+		}
+		if host != "" {
+			return host
+		}
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return "Mac"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	default:
+		return runtime.GOOS
+	}
 }
 func SystemTimezone() string {
 	if name := time.Local.String(); name != "Local" {

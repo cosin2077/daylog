@@ -47,7 +47,7 @@ func (e *Error) Error() string {
 	case "duplicate":
 		return "Notion 中存在重复的 Daylog 标识，请先检查重复记录"
 	case "unknown_owner":
-		return "云端已有该日期记录，但本机缺少同步归属信息，已保留原文；请恢复原数据目录后重试"
+		return "云端已有该日期同设备的记录，但本机缺少同步归属信息，已保留原文；若为另一台设备，请用 --device 指定不同设备名，或恢复原数据目录后重试"
 	case "block_limit":
 		return "Notion 免费工作区区块额度已用尽；请检查工作区套餐与成员数量"
 	case "missing_token":

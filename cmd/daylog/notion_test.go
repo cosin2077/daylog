@@ -127,6 +127,17 @@ func TestNotionSetupRejectsUnsafeTargetBeforeCredentialWrite(t *testing.T) {
 	if _, err := commandOutput(t, "--data", s.Root, "notion", "setup", "--token-stdin", "--page", "https://evil.invalid/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); err == nil {
 		t.Fatal("external parent accepted")
 	}
+	for _, bad := range []string{"", "Mac；Home", "Mac。Home"} {
+		r2, w2, _ := os.Pipe()
+		w2.WriteString("synthetic-token-not-real\n")
+		w2.Close()
+		os.Stdin = r2
+		_, err := commandOutput(t, "--data", s.Root, "notion", "setup", "--token-stdin", "--page", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "--device", bad)
+		r2.Close()
+		if err == nil || !strings.Contains(err.Error(), "设备名称") {
+			t.Fatalf("invalid --device %q accepted: %v", bad, err)
+		}
+	}
 }
 func TestNotionHelpHasNoDataSideEffects(t *testing.T) {
 	for _, args := range [][]string{{"notion", "-h"}, {"notion", "setup", "--help"}, {"help", "notion"}} {

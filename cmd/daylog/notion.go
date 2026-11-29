@@ -20,14 +20,14 @@ import (
 	"golang.org/x/term"
 )
 
-const notionHelp = `daylog notion setup [--page Notion页面链接] [--database 已有Daylog库链接] [--token-stdin] [--timezone Asia/Shanghai] [--since YYYY-MM-DD]
+const notionHelp = `daylog notion setup [--page Notion页面链接] [--database 已有Daylog库链接] [--device 设备名] [--token-stdin] [--timezone Asia/Shanghai] [--since YYYY-MM-DD]
 daylog notion status [--json]
 daylog notion check [--json]
 daylog notion schedule [--times 12:00,16:00,18:00,20:00,22:00] [--json]
 daylog notion sync [--date YYYY-MM-DD | --yes] [--dry-run] [--retry-uncertain] [--json]
 daylog notion disable [--json]
 
-setup 隐藏输入 Token，在目标页下建立一个 Daylog 数据库，每天一页；只有名称、日期、状态三个字段。--database 可指定已有的兼容库。
+setup 隐藏输入 Token，在目标页下建立一个 Daylog 数据库，每天一页；只有名称、日期、状态三个字段。--database 可指定已有的兼容库，多设备共用同一库时会按时间交叉合并到同一页，默认用本机主机名区分设备（也可用 --device 指定）。
 Token 加密保存在 ~/.daylog/integrations/credentials.enc，密钥为同目录 credentials.key；两者权限均限制为当前用户，整个 ~/.daylog 可随备份/迁移移动。旧系统凭据在首次读取时成功迁入加密文件后才删除。脚本请用 --token-stdin 并指定 --page。
 手动 sync 默认今天，显示日期后需要确认；--date 显式指定日期可直接执行，--yes 明确接受默认今天。脚本须使用 --date 或 --yes。
 后台每天本地时间 00:00 同步前一天，开机/联网后补传；需保持 Daylog 后台运行，可用 daylog start --login。
@@ -50,7 +50,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 	}
 	f := flags("notion " + op)
 	asJSON := f.Bool("json", false, "JSON output")
-	page, database, zone, since, date := "", "", "", "", ""
+	page, database, device, zone, since, date := "", "", "", "", "", ""
 	stdin, dryRun, retryUncertain, yes := false, false, false, false
 	times := ""
 	if op == "schedule" {
@@ -59,6 +59,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 	if op == "setup" {
 		f.StringVar(&page, "page", "", "Notion parent page URL")
 		f.StringVar(&database, "database", "", "existing daily-page database URL")
+		f.StringVar(&device, "device", "", "device name for multi-device merge; defaults to hostname")
 		f.StringVar(&zone, "timezone", notion.SystemTimezone(), "IANA timezone")
 		f.StringVar(&since, "since", "", "first date, defaults to yesterday")
 		f.BoolVar(&stdin, "token-stdin", false, "read token from stdin without echo")
@@ -90,13 +91,16 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		}
 		defer platform.Unlock(lock)
 	}
-	sinceExplicit, dateExplicit := false, false
+	sinceExplicit, dateExplicit, deviceExplicit := false, false, false
 	f.Visit(func(value *flag.Flag) {
 		if value.Name == "since" {
 			sinceExplicit = true
 		}
 		if value.Name == "date" {
 			dateExplicit = true
+		}
+		if value.Name == "device" {
+			deviceExplicit = true
 		}
 	})
 	settings, readErr := notion.ReadSettings(store.Root)
@@ -135,6 +139,9 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 			return err
 		}
 		message := fmt.Sprintf("Notion 自动同步：%t · 时区 %s · 每天 00:00 同步前一天\n目标页面：https://www.notion.so/%s\n已记录 %d 个日期的同步状态；用 --json 查看每个日期的成功、失败与下次重试时间。", settings.Enabled && settings.Layout == notion.DailyLayout, settings.Timezone, settings.ParentPage, len(state.Days))
+		if settings.DeviceName != "" {
+			message += "\n设备名称：" + settings.DeviceName
+		}
 		if len(settings.SyncTimes) > 0 {
 			message += "\n当天覆盖同步：" + strings.Join(settings.SyncTimes, "、")
 		}
@@ -159,6 +166,13 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 	if op == "setup" {
 		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 			return readErr
+		}
+		if deviceExplicit {
+			validated, err := notion.ValidateDeviceName(device)
+			if err != nil {
+				return err
+			}
+			device = validated
 		}
 		if zone == "" {
 			if stdin || !term.IsTerminal(int(os.Stdin.Fd())) {
@@ -238,6 +252,12 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 			if !sinceExplicit {
 				proposed.Since = settings.Since
 			}
+			if !deviceExplicit && settings.DeviceName != "" {
+				proposed.DeviceName = settings.DeviceName
+			}
+		}
+		if deviceExplicit {
+			proposed.DeviceName = device
 		}
 		if database != "" {
 			proposed.DailyDatabase, err = notion.ParsePage(database)
@@ -265,7 +285,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		if err = service.Setup(setupCtx); err != nil {
 			return err
 		}
-		return result(*asJSON, map[string]any{"configured": true, "enabled": true, "settings": service.Settings}, "Notion 单页日志配置完成。每天 00:00 同步前一天，失败后自动补同步。请保持 Daylog 后台运行；登录自动启动：daylog start --login。手动 daylog notion sync 默认今天并确认日期，同一天后续更新原页面。")
+		return result(*asJSON, map[string]any{"configured": true, "enabled": true, "settings": service.Settings}, fmt.Sprintf("Notion 单页日志配置完成（设备：%s）。每天 00:00 同步前一天，失败后自动补同步；多设备共用同一库时会按时间交叉合并到同一页。请保持 Daylog 后台运行；登录自动启动：daylog start --login。手动 daylog notion sync 默认今天并确认日期。", service.Settings.DeviceName))
 	}
 	if op == "disable" {
 		if readErr != nil {
@@ -319,7 +339,11 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		return errors.New("Notion 仍为旧版双库配置，请重新运行 daylog notion setup；已有单页库可用 --database 指定")
 	}
 	if op == "sync" && !dateExplicit && !yes {
-		confirmed, err := confirmNotionDate(os.Stdin, os.Stderr, date, location.String(), term.IsTerminal(int(os.Stdin.Fd())))
+		zoneLabel := location.String()
+		if settings.DeviceName != "" {
+			zoneLabel += "，设备：" + settings.DeviceName
+		}
+		confirmed, err := confirmNotionDate(os.Stdin, os.Stderr, date, zoneLabel, term.IsTerminal(int(os.Stdin.Fd())))
 		if err != nil {
 			return err
 		}
