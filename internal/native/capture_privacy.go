@@ -6,8 +6,20 @@ import (
 )
 
 func blockedApplication(app string, blocked []string) bool {
+	trimmedApp := strings.TrimSpace(app)
+	if trimmedApp == "" {
+		return false
+	}
+	normApp := strings.TrimSuffix(strings.ToLower(trimmedApp), ".exe")
 	for _, candidate := range blocked {
-		if strings.EqualFold(strings.TrimSpace(candidate), app) {
+		c := strings.TrimSpace(candidate)
+		if c == "" {
+			continue
+		}
+		if strings.EqualFold(c, trimmedApp) {
+			return true
+		}
+		if normApp != "" && normApp == strings.TrimSuffix(strings.ToLower(c), ".exe") {
 			return true
 		}
 	}

@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.17.1"
+var version = "0.17.2"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -51,7 +51,7 @@ daylog [--data 私有目录] <命令>
 日常
   start [--login]             开始记录；--login 启用登录启动
   stop                       停止记录
-  restart                    重启已运行后台，保留暂停和登录自启设置
+  restart                    停止并重新启动后台（未运行时直接启动），保留暂停和登录自启设置
   pause [--minutes N]         暂停 1–1440 分钟，到时自动恢复
   resume                     恢复记录
   forget [--minutes 15]      立即清理最近 N 分钟的截图、记录与诊断日志

@@ -162,4 +162,16 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Notion API Token") {
 		t.Fatalf("expected 400 requiring Notion API Token, got %d: %s", rec.Code, rec.Body.String())
 	}
+
+	// 9. GET /report returns lightweight HTML with lazy-frame CSP, and /api/frame/ rejects traversal.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/report", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "img-src 'self' data:") {
+		t.Fatalf("GET /report failed or missing live CSP: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/frame/invalid-frame-id", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for invalid frame id, got %d", rec.Code)
+	}
 }

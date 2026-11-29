@@ -50,7 +50,7 @@ func TestDefaultPrivacyConfigAndHelpers(t *testing.T) {
 	if len(c.BlockedApps) == 0 || len(c.BlockedTitleKeywords) == 0 {
 		t.Fatal("default config should ship with privacy defaults")
 	}
-	if !MatchesBlockedApp("com.1password.1password", c.BlockedApps) || !MatchesBlockedApp("1PASSWORD.EXE", c.BlockedApps) {
+	if !MatchesBlockedApp("com.1password.1password", c.BlockedApps) || !MatchesBlockedApp("1PASSWORD.EXE", c.BlockedApps) || !MatchesBlockedApp("1password.exe", []string{"1Password"}) {
 		t.Fatal("password manager not blocked by default")
 	}
 	if !MatchesBlockedTitle("Bank Login — Google Chrome (Incognito)", c.BlockedTitleKeywords) || !MatchesBlockedTitle("隐私浏览 - Safari", c.BlockedTitleKeywords) {
@@ -64,6 +64,36 @@ func TestDefaultPrivacyConfigAndHelpers(t *testing.T) {
 	}
 	if IsLocalEndpoint("https://api.example.com/v1/chat/completions") {
 		t.Fatal("remote endpoint misclassified as local")
+	}
+}
+
+func TestReadConfigUpgradesLegacyEmptyPrivacyDefaultsAndPreservesExplicitClear(t *testing.T) {
+	dir := t.TempDir()
+	// Legacy pre-v0.17 config: had `"blocked_apps": []` and no `"blocked_title_keywords"`.
+	legacy := `{"interval_seconds":30,"height":720,"jpeg_quality":60,"idle_after_seconds":1200,"min_save_seconds":90,"heartbeat_seconds":300,"change_threshold":0.005,"batch_seconds":900,"target_images_per_batch":4,"max_observation_gap_seconds":300,"max_images_per_day":1536,"max_images_per_batch":8,"raw_retention_days":3,"report_retention_days":90,"max_storage_bytes":268435456,"max_pending_batches":96,"blocked_apps":[]}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := ReadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(upgraded.BlockedApps) != len(DefaultBlockedApps()) || len(upgraded.BlockedTitleKeywords) != len(DefaultBlockedTitleKeywords()) {
+		t.Fatalf("legacy config did not receive privacy defaults: apps=%d titles=%d", len(upgraded.BlockedApps), len(upgraded.BlockedTitleKeywords))
+	}
+
+	// Explicit clear in v0.17+: both fields are serialized as [] and must stay empty on reload.
+	upgraded.BlockedApps = []string{}
+	upgraded.BlockedTitleKeywords = []string{}
+	if err := WriteJSON(filepath.Join(dir, "config.json"), upgraded); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := ReadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded.BlockedApps) != 0 || len(reloaded.BlockedTitleKeywords) != 0 {
+		t.Fatalf("explicitly cleared privacy lists were not preserved: apps=%v titles=%v", reloaded.BlockedApps, reloaded.BlockedTitleKeywords)
 	}
 }
 

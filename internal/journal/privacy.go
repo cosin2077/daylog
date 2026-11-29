@@ -44,11 +44,20 @@ func DefaultBlockedTitleKeywords() []string {
 }
 
 func MatchesBlockedApp(app string, blocked []string) bool {
-	if strings.TrimSpace(app) == "" {
+	trimmedApp := strings.TrimSpace(app)
+	if trimmedApp == "" {
 		return false
 	}
+	normApp := strings.TrimSuffix(strings.ToLower(trimmedApp), ".exe")
 	for _, candidate := range blocked {
-		if c := strings.TrimSpace(candidate); c != "" && strings.EqualFold(c, app) {
+		c := strings.TrimSpace(candidate)
+		if c == "" {
+			continue
+		}
+		if strings.EqualFold(c, trimmedApp) {
+			return true
+		}
+		if normApp != "" && normApp == strings.TrimSuffix(strings.ToLower(c), ".exe") {
 			return true
 		}
 	}

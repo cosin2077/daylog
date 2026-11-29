@@ -39,10 +39,37 @@ func TestRestartPreservesPauseAndDoesNotReinstallService(t *testing.T) {
 				current.StartedAt = time.Now()
 				return nil
 			}}
-		got, err := restartWith(context.Background(), a)
+		got, err := restartWith(context.Background(), t.TempDir(), a)
 		if err != nil || got.PID != 12 || got.Paused != paused || !reflect.DeepEqual(calls, []string{"save_pause", "stop", "launch"}) {
 			t.Fatal(got, calls, err)
 		}
+	}
+}
+
+func TestRestartStartsWhenStopped(t *testing.T) {
+	running := false
+	var calls []string
+	a := restartActions{
+		managed: false,
+		status: func() (journal.Status, error) {
+			if !running {
+				return journal.Status{}, errors.New("stopped")
+			}
+			return journal.Status{PID: 42, StartedAt: time.Now(), UpdatedAt: time.Now()}, nil
+		},
+		stop:       func() error { calls = append(calls, "stop"); return nil },
+		permission: func(context.Context, string) error { calls = append(calls, "permission"); return nil },
+		install:    func() error { calls = append(calls, "install"); return nil },
+		clearPause: func() error { calls = append(calls, "clear_pause"); return nil },
+		launch: func() error {
+			calls = append(calls, "launch")
+			running = true
+			return nil
+		},
+	}
+	got, err := restartWith(context.Background(), t.TempDir(), a)
+	if err != nil || got.PID != 42 || !reflect.DeepEqual(calls, []string{"stop", "permission", "install", "clear_pause", "launch"}) {
+		t.Fatalf("unexpected restart-when-stopped result: status=%+v calls=%v err=%v", got, calls, err)
 	}
 }
 
@@ -90,11 +117,12 @@ func TestIdleConfigurationChangesOnlyRequestedSetting(t *testing.T) {
 }
 
 func TestRestartFailureNeverClaimsSuccess(t *testing.T) {
-	for _, stage := range []string{"stopped", "foreground", "persist", "stop", "launch"} {
+	for _, stage := range []string{"foreground", "persist", "stop", "launch", "stopped_permission", "stopped_install"} {
 		t.Run(stage, func(t *testing.T) {
 			calls := 0
+			stoppedCase := strings.HasPrefix(stage, "stopped_")
 			a := restartActions{managed: stage != "foreground", status: func() (journal.Status, error) {
-				if stage == "stopped" {
+				if stoppedCase {
 					return journal.Status{}, errors.New("stopped")
 				}
 				return journal.Status{PID: 10, StartedAt: time.Now().Add(-time.Hour), UpdatedAt: time.Now()}, nil
@@ -104,13 +132,26 @@ func TestRestartFailureNeverClaimsSuccess(t *testing.T) {
 						return errors.New("persist")
 					}
 					return nil
-				}, stop: func() error {
+				},
+				permission: func(context.Context, string) error {
+					if stage == "stopped_permission" {
+						return errors.New("permission")
+					}
+					return nil
+				},
+				install: func() error {
+					if stage == "stopped_install" {
+						return errors.New("install")
+					}
+					return nil
+				},
+				stop: func() error {
 					if stage == "stop" {
 						return errors.New("stop")
 					}
 					return nil
 				}, launch: func() error { calls++; return errors.New("launch") }}
-			if _, err := restartWith(context.Background(), a); err == nil {
+			if _, err := restartWith(context.Background(), t.TempDir(), a); err == nil {
 				t.Fatal("failure reported as success")
 			}
 			if stage != "launch" && calls != 0 {

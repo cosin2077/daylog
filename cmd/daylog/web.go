@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"daylog/internal/credentials"
@@ -46,6 +47,11 @@ type webServer struct {
 	token     string
 	setSecret func(string) error
 	getSecret func() string
+
+	cacheMu     sync.Mutex
+	reportStamp string
+	reportHTML  []byte
+	frameCache  map[string][]byte
 }
 
 type webConfigResponse struct {
@@ -208,6 +214,7 @@ func (ws *webServer) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", ws.handleIndex)
 	mux.HandleFunc("/report", ws.handleLiveReport)
+	mux.HandleFunc("/api/frame/", ws.handleFrame)
 	mux.HandleFunc("/api/state", ws.handleState)
 	mux.HandleFunc("/api/config", ws.withCSRF(ws.handleSaveConfig))
 	mux.HandleFunc("/api/daemon", ws.withCSRF(ws.handleDaemon))
@@ -272,33 +279,130 @@ func (ws *webServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, page)
 }
 
+func (ws *webServer) reportCacheStamp(now time.Time) string {
+	day := now.Format("2006-01-02")
+	var newest int64
+	var count int
+	scan := func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.Name() == "report.html" {
+				continue
+			}
+			count++
+			if info, err := e.Info(); err == nil {
+				if t := info.ModTime().UnixNano(); t > newest {
+					newest = t
+				}
+			}
+		}
+	}
+	scan(filepath.Join(ws.store.Root, "reports"))
+	scan(filepath.Join(ws.store.Root, "observations"))
+	scan(filepath.Join(ws.store.Root, "batches"))
+	scan(filepath.Join(ws.store.Root, "frames", day))
+	if info, err := os.Stat(filepath.Join(ws.store.Root, "draft.json")); err == nil {
+		if t := info.ModTime().UnixNano(); t > newest {
+			newest = t
+		}
+	}
+	return fmt.Sprintf("%s:%d:%d", day, count, newest)
+}
+
 func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	now := time.Now()
+	stamp := ws.reportCacheStamp(now)
+	if r.URL.Query().Get("refresh") != "1" {
+		ws.cacheMu.Lock()
+		if ws.reportStamp == stamp && len(ws.reportHTML) > 0 {
+			cached := ws.reportHTML
+			ws.cacheMu.Unlock()
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(cached)
+			return
+		}
+		ws.cacheMu.Unlock()
+	}
+
 	overview, err := ws.store.Overview(now)
 	if err != nil {
 		http.Error(w, "生成报告失败："+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	opt := journal.DefaultImageOptions()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	_ = ws.store.AttachReportImages(&overview, dayStart, dayStart.AddDate(0, 0, 1), opt)
-	path, err := ws.store.WriteHTML(overview, "day")
+	_ = ws.store.AttachReportImageURLs(&overview, dayStart, dayStart.AddDate(0, 0, 1), "/api/frame/")
+	data, err := journal.RenderHTML(overview, "day")
 	if err != nil {
-		http.Error(w, "写入报告失败："+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "渲染报告失败："+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		http.Error(w, "读取报告失败："+err.Error(), http.StatusInternalServerError)
-		return
-	}
+	// In live web mode, allow same-origin lazy-loaded /api/frame/ thumbnails while keeping strict CSP.
+	html := strings.Replace(string(data), "img-src data:", "img-src 'self' data:", 1)
+	rendered := []byte(html)
+
+	ws.cacheMu.Lock()
+	ws.reportStamp = stamp
+	ws.reportHTML = rendered
+	ws.cacheMu.Unlock()
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(data)
+	_, _ = w.Write(rendered)
+}
+
+func (ws *webServer) handleFrame(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/frame/")
+	size := r.URL.Query().Get("size")
+	width, quality := 320, 55
+	if size == "full" {
+		width, quality = 960, 68
+	} else {
+		size = "thumb"
+	}
+	cacheKey := id + ":" + size
+	ws.cacheMu.Lock()
+	if ws.frameCache != nil {
+		if cached, ok := ws.frameCache[cacheKey]; ok {
+			ws.cacheMu.Unlock()
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+			_, _ = w.Write(cached)
+			return
+		}
+	}
+	ws.cacheMu.Unlock()
+
+	jpegBytes, err := ws.store.EncodeFrameJPEG(id, width, quality)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ws.cacheMu.Lock()
+	if ws.frameCache == nil {
+		ws.frameCache = make(map[string][]byte, 64)
+	}
+	if len(ws.frameCache) >= 160 {
+		// Simple bounded reset to keep memory tiny.
+		ws.frameCache = make(map[string][]byte, 64)
+	}
+	ws.frameCache[cacheKey] = jpegBytes
+	ws.cacheMu.Unlock()
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+	_, _ = w.Write(jpegBytes)
 }
 
 func (ws *webServer) handleState(w http.ResponseWriter, r *http.Request) {

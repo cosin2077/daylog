@@ -143,6 +143,120 @@ func (s *Store) AttachReportImages(o *Overview, start, end time.Time, opt ImageO
 	return nil
 }
 
+// AttachReportImageURLs populates frame metadata with lazy-load HTTP URLs
+// instead of synchronously decoding and base64-inlining every screenshot.
+// Used by the local `daylog web` server so `/report` opens instantaneously.
+func (s *Store) AttachReportImageURLs(o *Overview, start, end time.Time, baseURL string) error {
+	apps := map[string]string{}
+	if observations, err := s.ReadObservations(start, end); err == nil {
+		for _, ob := range observations {
+			if ob.FrameID != "" && ob.App != "" {
+				apps[ob.FrameID] = ob.App
+			}
+		}
+	}
+	seen := map[string]bool{}
+	frames := []ReportFrame{}
+	add := func(dir, id string) {
+		if seen[id] || !validID.MatchString(id) {
+			return
+		}
+		at, err := time.Parse("20060102T150405.000000000Z", id)
+		if err != nil || at.Before(start) || !at.Before(end) {
+			return
+		}
+		path := filepath.Join(dir, id+".jpg")
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSourceFrameBytes {
+			return
+		}
+		seen[id] = true
+		f := ReportFrame{
+			ID:    id,
+			At:    at.In(start.Location()),
+			Thumb: baseURL + id + "?size=thumb",
+			Full:  baseURL + id + "?size=full",
+		}
+		if app := apps[id]; app != "" {
+			f.App = displayApp(app)
+		}
+		frames = append(frames, f)
+	}
+	root := filepath.Join(s.Root, "frames")
+	if info, err := os.Lstat(root); err == nil && info.IsDir() {
+		for day := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, start.Location()).AddDate(0, 0, -1); day.Before(end.AddDate(0, 0, 1)); day = day.AddDate(0, 0, 1) {
+			dir := filepath.Join(root, day.Format("2006-01-02"))
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				if name := e.Name(); strings.HasSuffix(name, ".jpg") {
+					add(dir, strings.TrimSuffix(name, ".jpg"))
+				}
+			}
+		}
+	}
+	sort.SliceStable(frames, func(i, j int) bool { return frames[i].At.Before(frames[j].At) })
+	o.Images = &ReportImages{Start: start, End: end, Frames: frames}
+	return nil
+}
+
+// EncodeFrameJPEG loads a single validated frame by ID and returns a resized
+// JPEG for on-demand serving by `daylog web`.
+func (s *Store) EncodeFrameJPEG(id string, width, quality int) ([]byte, error) {
+	if !validID.MatchString(id) {
+		return nil, os.ErrNotExist
+	}
+	at, err := time.Parse("20060102T150405.000000000Z", id)
+	if err != nil {
+		return nil, os.ErrNotExist
+	}
+	root := filepath.Join(s.Root, "frames")
+	candidates := []string{
+		filepath.Join(root, at.In(time.Local).Format("2006-01-02"), id+".jpg"),
+		filepath.Join(root, at.UTC().Format("2006-01-02"), id+".jpg"),
+		filepath.Join(root, at.In(time.Local).AddDate(0, 0, -1).Format("2006-01-02"), id+".jpg"),
+		filepath.Join(root, at.In(time.Local).AddDate(0, 0, 1).Format("2006-01-02"), id+".jpg"),
+		filepath.Join(root, id+".jpg"),
+	}
+	var data []byte
+	for _, p := range candidates {
+		info, statErr := os.Lstat(p)
+		if statErr != nil || !info.Mode().IsRegular() || info.Size() > maxSourceFrameBytes {
+			continue
+		}
+		if b, readErr := readLimited(p); readErr == nil && len(b) > 0 {
+			data = b
+			break
+		}
+	}
+	if len(data) == 0 {
+		return nil, os.ErrNotExist
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > 40_000_000 {
+		return nil, errors.New("invalid frame image")
+	}
+	src, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if width <= 0 {
+		width = 320
+	}
+	if quality <= 0 || quality > 95 {
+		quality = 55
+	}
+	rgba := toRGBA(src)
+	resized := resizeBox(rgba, width)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, resized, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func readLimited(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

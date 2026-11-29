@@ -177,17 +177,43 @@ func waitRuntimeReady(ctx context.Context, probe func() (journal.Status, error),
 }
 
 type restartActions struct {
-	managed   bool
-	status    func() (journal.Status, error)
-	savePause func(bool, *time.Time) error
-	stop      func() error
-	launch    func() error
+	managed    bool
+	status     func() (journal.Status, error)
+	savePause  func(bool, *time.Time) error
+	clearPause func() error
+	permission func(context.Context, string) error
+	install    func() error
+	stop       func() error
+	launch     func() error
 }
 
-func restartWith(ctx context.Context, a restartActions) (journal.Status, error) {
+func restartWith(ctx context.Context, root string, a restartActions) (journal.Status, error) {
 	previous, err := a.status()
 	if err != nil {
-		return journal.Status{}, errors.New("后台未运行；请用 daylog start 开始记录")
+		if a.stop != nil {
+			if err = a.stop(); err != nil {
+				return journal.Status{}, err
+			}
+		}
+		if a.permission != nil {
+			if err = a.permission(ctx, root); err != nil {
+				return journal.Status{}, err
+			}
+		}
+		if a.install != nil {
+			if err = a.install(); err != nil {
+				return journal.Status{}, err
+			}
+		}
+		if a.clearPause != nil {
+			if err = a.clearPause(); err != nil {
+				return journal.Status{}, err
+			}
+		}
+		if err = a.launch(); err != nil {
+			return journal.Status{}, fmt.Errorf("后台启动失败：%w", err)
+		}
+		return waitRuntimeReady(ctx, a.status, false)
 	}
 	if !a.managed {
 		return journal.Status{}, errors.New("当前不是已配置的后台服务；请结束前台 run，再用 daylog start 启动")
@@ -223,17 +249,30 @@ func waitRestartReady(ctx context.Context, probe func() (journal.Status, error),
 }
 
 func restartRecording(ctx context.Context, s *journal.Store, asJSON bool) error {
+	if _, err := journal.ReadConfig(s.Root); err != nil {
+		return err
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
+	exe, err := installedExecutable()
+	if err != nil {
+		return err
+	}
 	_, configErr := os.Stat(service.Path(home, s.Root))
-	status, err := restartWith(ctx, restartActions{
-		managed:   configErr == nil,
-		status:    func() (journal.Status, error) { return journal.SendControl(s.Root, journal.Control{Op: "status"}) },
-		savePause: s.SavePause,
-		stop:      func() error { return stopRuntime(ctx, s.Root) },
-		launch:    func() error { return service.Start(home, s.Root) },
+	status, err := restartWith(ctx, s.Root, restartActions{
+		managed:    configErr == nil,
+		status:     func() (journal.Status, error) { return journal.SendControl(s.Root, journal.Control{Op: "status"}) },
+		savePause:  s.SavePause,
+		clearPause: func() error { return s.SavePause(false, nil) },
+		permission: ensurePermission,
+		install: func() error {
+			_, err := service.Install(home, s.Root, exe, service.StartsAtLogin(home, s.Root))
+			return err
+		},
+		stop:   func() error { return stopRuntime(ctx, s.Root) },
+		launch: func() error { return service.Start(home, s.Root) },
 	})
 	if err != nil {
 		return err

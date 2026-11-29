@@ -110,8 +110,16 @@ main>section{margin-top:26px}.heading{margin-bottom:12px;flex-wrap:wrap;align-it
 .sheet .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(10,12,16,.85);color:#fff;font-size:12px;line-height:1.5;padding:1px 6px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .12s}.sheet button:hover .cap,.sheet button:focus-visible .cap{opacity:1}.sheet .more-shots{display:grid;place-items:center;aspect-ratio:16/10;font-size:13.5px;color:var(--accent);cursor:pointer}
 @media(hover:none){.sheet .cap{opacity:1}.page-num:hover{background:none;color:var(--muted)}.page-num[aria-current=page]:hover{background:var(--accent-soft);color:var(--accent)}}
 .act{display:flex;align-items:center;gap:12px}.act-title{flex:1;min-width:0;overflow-wrap:anywhere}.row-shot{flex:none;border-radius:4px;overflow:hidden;border:1px solid var(--line);cursor:zoom-in}.row-shot img{display:block;width:72px;aspect-ratio:16/10;object-fit:cover;object-position:top left}
-/* advice */
-.advice-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--radius);padding:15px 18px}.advice-card .badge{font-size:12px;font-weight:700;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:2px 11px;white-space:nowrap}.advice{margin:0;color:var(--ink);font-size:14.5px;line-height:1.7}
+/* advice & focus coach */
+.focus-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 4px}
+@media(max-width:680px){.focus-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.focus-pill{background:var(--soft);border:1px solid var(--line);border-radius:11px;padding:9px 12px}
+.focus-pill .fk{font-size:11.5px;color:var(--muted);letter-spacing:.01em}
+.focus-pill .fv{font-size:15px;font-weight:680;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-pill .fs{font-size:11.5px;color:var(--subtle);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-pill.good .fv{color:var(--accent)}
+.focus-pill.warn .fv{color:var(--solar,#f0b95b)}
+.advice-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--radius);padding:16px 20px}.advice-card .badge{font-size:12px;font-weight:700;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:3px 12px;white-space:nowrap}.advice-body{min-width:0}.advice{margin:0;color:var(--ink);font-size:15px;font-weight:600;line-height:1.65}.coach-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:7px}.coach-list li{position:relative;padding-left:16px;font-size:13.5px;line-height:1.6;color:var(--ink-2,var(--muted))}.coach-list li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 /* sources */
 .source-list{display:grid}.source-row{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:15px}.source-row:first-child{border-top:0}.source-name{overflow-wrap:anywhere}
 .source-extra{border-top:0;padding:8px 0 0}.fragment-details{margin-top:8px}.fragment-list{padding:0;list-style:none;margin:0}.fragment-list li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 6px;border-top:1px solid var(--line);font-size:14px;border-radius:6px}.fragment-list li:hover{background:var(--soft)}.fragment-list p{margin:2px 0 0;font-size:13px;color:var(--subtle);overflow-wrap:anywhere}.fragment-list time{font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -161,12 +169,12 @@ button{min-height:40px}.tabs button{height:38px}.icon-btn,.detail-button{width:4
 <p id="sample" class="sample" hidden>演示数据，用于展示报告；不是用户真实记录。</p>
 <div class="date-row" id="top"><div class="date-controls"><button id="date-prev" class="icon-btn" type="button" aria-label="上一天"><i data-icon="left"></i></button><button id="date-select" class="date-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><i data-icon="cal"></i><span id="date-label"></span><i data-icon="down" class="caret"></i></button><button id="date-next" class="icon-btn" type="button" aria-label="下一天"><i data-icon="right"></i></button></div><span id="observed-window"></span></div>
 <div class="report-status" aria-label="报告状态"><p id="snapshot-time"></p><p id="preparation-state" hidden><span id="preparation-text"></span><button id="show-failures" class="link-button" hidden>查看原因与重试命令</button></p><div class="disc refresh-guide" id="refresh-guide"><button type="button" class="disc-btn">重新生成以更新报告</button><div class="disc-body"><div class="disc-inner"><p>这是离线快照，刷新浏览器不会重新整理记录。请在终端运行下方命令重新生成报告，再打开生成的文件。</p><p>重新生成仅汇总已有结果；待整理记录可用 <code>daylog pending</code> 查看。若使用自定义数据目录，请沿用原命令的 <code>--data</code> 参数。</p><div id="refresh-command"></div></div></div></div></div>
-<div class="solar-hero" id="solar-hero"><div class="dial-wrap" id="solar-dial-wrap"><svg class="dial-svg" id="solar-dial" viewBox="0 0 248 248" role="img" aria-label="24小时日晷专注表盘"></svg><div class="dial-center"><div class="dial-eye" id="dial-eye">SOLAR FOCUS</div><div class="dial-val" id="dial-val">—</div><div class="dial-sub" id="dial-sub">悬停外环查看时段</div></div></div><div class="solar-story"><span class="rhythm-pill" id="rhythm-pill" hidden></span><h1 id="recap-headline"></h1><p id="lede" class="lede" hidden></p><div class="metrics" aria-label="关键数字"><div class="metric"><div class="metric-label" id="work-label">电脑工作估时</div><div class="value" id="known-time"></div><div class="delta" id="known-comparison"></div></div><div class="metric"><div class="metric-label" id="longest-label">最长连续一段</div><div class="value" id="longest-time"></div><div class="delta" id="longest-comparison"></div></div><div class="metric"><div class="metric-label" id="switch-label">观察到的任务切换</div><div class="value" id="switch-count"></div><div class="delta" id="switch-comparison"></div></div></div><div id="where" class="where" hidden><div class="where-head"><span>按做事类型</span><span class="quiet" id="where-note"></span></div><div class="where-bar" id="where-bar" role="img"></div><div class="where-key" id="where-key"></div></div><div class="disc data-explain" id="data-explain" hidden><button type="button" class="disc-btn">数据说明：这些时间怎么算的</button><div class="disc-body"><div class="disc-inner"><p id="work-breakdown" class="quiet" hidden></p><p id="inference-note" class="quiet" hidden></p><p id="work-rule" class="quiet" hidden></p><button id="work-unclassified" class="link-button" hidden>查看未归类时间</button></div></div></div></div></div></header>
+<div class="solar-hero" id="solar-hero"><div class="dial-wrap" id="solar-dial-wrap"><svg class="dial-svg" id="solar-dial" viewBox="0 0 248 248" role="img" aria-label="24小时日晷专注表盘"></svg><div class="dial-center"><div class="dial-eye" id="dial-eye">SOLAR FOCUS</div><div class="dial-val" id="dial-val">—</div><div class="dial-sub" id="dial-sub">悬停外环查看时段</div></div></div><div class="solar-story"><span class="rhythm-pill" id="rhythm-pill" hidden></span><h1 id="recap-headline"></h1><p id="lede" class="lede" hidden></p><div class="metrics" aria-label="关键数字"><div class="metric"><div class="metric-label" id="work-label">电脑工作估时</div><div class="value" id="known-time"></div><div class="delta" id="known-comparison"></div></div><div class="metric"><div class="metric-label" id="longest-label">最长连续一段</div><div class="value" id="longest-time"></div><div class="delta" id="longest-comparison"></div></div><div class="metric"><div class="metric-label" id="switch-label">观察到的任务切换</div><div class="value" id="switch-count"></div><div class="delta" id="switch-comparison"></div></div></div><div class="focus-strip" id="focus-strip" hidden></div><div id="where" class="where" hidden><div class="where-head"><span>按做事类型</span><span class="quiet" id="where-note"></span></div><div class="where-bar" id="where-bar" role="img"></div><div class="where-key" id="where-key"></div></div><div class="disc data-explain" id="data-explain" hidden><button type="button" class="disc-btn">数据说明：这些时间怎么算的</button><div class="disc-body"><div class="disc-inner"><p id="work-breakdown" class="quiet" hidden></p><p id="inference-note" class="quiet" hidden></p><p id="work-rule" class="quiet" hidden></p><button id="work-unclassified" class="link-button" hidden>查看未归类时间</button></div></div></div></div></div></header>
 <main><section id="today" class="grid-2"><div class="panel" id="tasks"><div class="heading"><h2 id="tasks-title">时间主要花在哪</h2><span class="heading-links"><button id="more-tasks" class="link-button">查看全部</button><button id="all-records" class="link-button">查看全部记录</button></span></div><div id="cta" hidden></div><div id="task-list" class="task-list"></div></div><div class="side" id="side"><div class="notice" id="pending-note" hidden><p id="pending-note-main"></p><p id="pending-note-sub"></p></div><div class="panel" id="hours-panel"><div class="heading"><h3>什么时候在用电脑</h3><span class="quiet" id="hours-peak"></span></div><div id="hours" class="hours" role="img"></div><div id="hour-axis" class="hour-axis" aria-hidden="true"></div></div></div></section>
 <section id="storyboard" hidden><div class="disc story-details" id="story-details"><button type="button" class="disc-btn" id="story-summary">按时间浏览截图</button><div class="disc-body"><div class="disc-inner"><p class="quiet story-note" id="story-note"></p><div class="panel" id="story-list"></div></div></div></div></section>
 <section id="rhythm"><div class="heading"><h2 id="rhythm-title">一天的时间线</h2><span id="rhythm-subtitle" class="quiet"></span></div><div class="panel timeline-panel" id="rhythm-chart"></div></section>
 <section id="by-app" hidden><div class="heading"><h2>按软件</h2><span class="quiet">只说明屏幕最前面是哪个软件，不代表在做哪件事</span></div><div class="panel"><div id="app-list" class="task-list"></div></div></section>
-<section id="next-step"><div class="advice-card"><span class="badge" id="advice-title">下次试一件事</span><p class="advice" id="advice"></p></div></section>
+<section id="next-step"><div class="advice-card"><span class="badge" id="advice-title">时间管理诊断</span><div class="advice-body"><p class="advice" id="advice"></p><ul class="coach-list" id="coach-list" hidden></ul></div></div></section>
 <section id="interruptions"><div class="heading"><h2>时间漏在哪：短时切换主要来自</h2><span class="quiet" id="fragment-total"></span></div><div class="panel"><div id="source-top" class="source-list"></div><div class="disc source-extra" id="source-extra"><button type="button" class="disc-btn" id="source-extra-label"></button><div class="disc-body"><div class="disc-inner"><div id="source-other"></div></div></div></div><div class="disc fragment-details" id="fragment-details"><button type="button" class="disc-btn">查看切换明细</button><div class="disc-body"><div class="disc-inner"><ol id="fragment-list" class="fragment-list"></ol></div></div></div></div></section>
 <div class="record-section"><div class="disc" id="records"><button type="button" class="disc-btn" id="records-summary">完整记录</button><div class="disc-body"><div class="disc-inner"><div class="record-tools"><div class="search"><i data-icon="search"></i><input id="search" type="search" aria-label="搜索活动" placeholder="搜索活动、应用或内容" autocomplete="off" spellcheck="false"><button id="search-clear" class="search-clear" type="button" aria-label="清空搜索" hidden><i data-icon="x"></i></button></div><div class="dd" id="category-filter"></div><button id="clear" class="link-button" type="button">清除筛选</button></div><p id="filters-note" class="filters-note" role="status" hidden></p><table class="records" id="records-table"><thead><tr><th class="time-col">时间</th><th>活动</th><th class="category-col">类型</th><th class="detail-col">详情</th></tr></thead><tbody id="activity-body"></tbody></table><div id="records-empty" class="empty-state" hidden><i data-icon="search"></i><p>没有匹配的活动，试试清除筛选。</p><button id="empty-clear" class="btn-soft" type="button">清除筛选</button></div><nav class="pager" aria-label="记录分页"><span id="page-info"></span><div class="pager-nav" id="pager-nav"><button id="previous" class="icon-btn" type="button" aria-label="上一页" data-tip="上一页"><i data-icon="left"></i></button><span class="page-nums" id="page-nums"></span><button id="next" class="icon-btn" type="button" aria-label="下一页" data-tip="下一页"><i data-icon="right"></i></button></div></nav></div></div></div>
 <div class="disc about" id="about"><button type="button" class="disc-btn" id="about-summary">关于数据</button><div class="disc-body"><div class="disc-inner"><div id="failure-section" hidden><h3 id="failures-heading" class="failure-heading" tabindex="-1">整理失败与恢复</h3><p>以下为生成快照时的失败。复制命令不会执行重试；在终端执行后，再重新生成报告查看结果。</p><div id="failures"></div></div><p id="data-note"></p><p id="image-note"></p><p>时长包括重复帧支持的观察、关键帧插值和有上限的邻接推断。关键帧插值跨过了未提交模型辨认的新图，不能证明中间一直在做同一任务；最长连续一段不计这部分，也不计邻接推断。邻接推断：有应用切换记录时用实际切换时间定位，其他任务变化以间隔中点划分；邻图未识别时只推断已识别一侧的半段。长间隔、锁屏或低置信内容继续留空，推断不等于精确工时；最长连续一段只表示同一任务连续出现，不能据此判断深度专注。</p><p>短时切换按已有应用信息分组，不推测家人、群聊或使用动机。切换明细只列连续观察，含推断的活动总时长见完整记录，不重复相加。切换更频繁不等于效率下降，应结合任务与来回返回判断。</p><p id="comparison-note"></p><p>这是离线快照。整理完成后运行 <code>daylog report</code> 重新生成，才会更新本页。</p><button id="unknown-filter" class="link-button">查看任务估时缺口</button></div></div></div></div>
@@ -266,8 +274,8 @@ const offsetOf=s=>{const m=/([+-])(\d\d):(\d\d)$/.exec(s||'');return m?(m[1]==='
 const zoneOffset=offsetOf(data.generated_at);
 const localClock=(t,sec)=>{const d=new Date(t+zoneOffset);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+(sec?':'+pad(d.getUTCSeconds()):'')};
 
-// Screenshots embedded by the generator (thumbnail + optional larger copy).
-const IMG=data.images||null,frames=(IMG?.frames||[]).filter(f=>f&&typeof f.thumb==='string'&&f.thumb.startsWith('data:image/')).map(f=>({...f,t:ms(f.at)})).sort((a,b)=>a.t-b.t),byId=new Map(frames.map(f=>[f.id,f]));
+// Screenshots embedded by the generator (data URI offline, or lazy /api/frame/ URL in live web mode).
+const IMG=data.images||null,frames=(IMG?.frames||[]).filter(f=>f&&typeof f.thumb==='string'&&(f.thumb.startsWith('data:image/')||f.thumb.startsWith('/api/frame/'))).map(f=>({...f,t:ms(f.at)})).sort((a,b)=>a.t-b.t),byId=new Map(frames.map(f=>[f.id,f]));
 const framesBetween=(a,b)=>frames.filter(f=>f.t>=a&&f.t<=b);
 function nearestFrame(t,a,b){let best=null,score=Infinity;const pool=a!==undefined?framesBetween(a,b):[];for(const f of(pool.length?pool:frames)){const d=Math.abs(f.t-t);if(d<score){score=d;best=f}}if(!pool.length&&best&&score>180000)return null;return best}
 const evidenceFrames=a=>(a.evidence||[]).map(id=>byId.get(id)).filter(Boolean);
@@ -315,6 +323,103 @@ function hourBuckets(v){const spans=workSpans(v);if(!spans.length)return[];const
 const localDay=t=>new Date(t+zoneOffset).toISOString().slice(0,10);
 const whoLabel=()=>state.period==='day'?(state.day===dayKey(data.generated_at)?'今天':'这一天'):state.period==='week'?'这一周':state.period==='month'?'这个月':'这段时间';
 
+function baseline7d(v,deepCats){
+ const cal=(data.calendar||[]).filter(d=>d.anchor&&d.anchor<=(v.anchor||data.anchor)&&(d.activities||[]).length>0).sort((a,b)=>a.anchor.localeCompare(b.anchor)).slice(-7);
+ if(cal.length<2)return null;
+ const deepHour=new Array(24).fill(0),allHour=new Array(24).fill(0),srcMap=new Map();
+ let longestSum=0,longestDays=0;
+ for(const d of cal){
+  if(d.continuity?.longest_seconds>0){longestSum+=d.continuity.longest_seconds;longestDays++}
+  for(const a of d.activities||[]){
+   const s=ms(a.start),e=ms(a.end);if(!Number.isFinite(s)||!Number.isFinite(e))continue;
+   const h=new Date(s+zoneOffset).getUTCHours(),sec=a.estimated_seconds||Math.max(0,(e-s)/1000);
+   allHour[h]+=sec;
+   if(deepCats.has(a.category))deepHour[h]+=sec;
+  }
+  const seenDay=new Set();
+  for(const s of d.continuity?.fragment_sources||[]){
+   const cur=srcMap.get(s.name)||{name:s.name,count:0,days:0,sec:0};
+   cur.count+=(s.count||0);cur.sec+=(s.estimated_seconds||0);
+   if(!seenDay.has(s.name)){cur.days++;seenDay.add(s.name)}
+   srcMap.set(s.name,cur);
+  }
+ }
+ const useDeep=deepHour.some(x=>x>=600),arr=useDeep?deepHour:allHour;
+ let peakH=-1,peakSec=0;for(let h=0;h<24;h++)if(arr[h]>peakSec){peakSec=arr[h];peakH=h}
+ const topSources=[...srcMap.values()].sort((a,b)=>b.count-a.count||b.days-a.days).slice(0,3);
+ return{days:cal.length,peakH,peakAvgSec:peakH>=0?Math.round(peakSec/cal.length):0,useDeep,avgLongest:longestDays?Math.round(longestSum/longestDays):0,topSources};
+}
+
+function analyzeFocus(v,th,work,c,typed){
+ const deepCats=new Set(['写代码','写文档','写东西','设计','研究','开发','coding','writing','design']);
+ const commCats=new Set(['聊天沟通','开会','会议','邮件','沟通','chat','meeting']);
+ const b7=baseline7d(v,deepCats);
+ let deepSec=0,commSec=0,miscSec=0;
+ for(const x of typed){if(deepCats.has(x.name))deepSec+=x.sec;else if(commCats.has(x.name))commSec+=x.sec;else miscSec+=x.sec}
+ const knownSec=deepSec+commSec+miscSec;
+ const pct=n=>knownSec>0?Math.round(n*100/knownSec):0;
+ const deepPct=pct(deepSec),commPct=pct(commSec),miscPct=Math.max(0,100-deepPct-commPct);
+ // Merge consecutive same-task activities (gap <= 2 min) to count true continuous focus blocks
+ const minDeep=work>=3600?1200:900;
+ const sortedActs=(v.activities||[]).slice().sort((a,b)=>ms(a.start)-ms(b.start));
+ const stretches=[];
+ for(const a of sortedActs){
+  const s=ms(a.start),e=ms(a.end),dur=a.estimated_seconds||Math.max(0,(e-s)/1000),key=a.task_id||a.title||'';
+  if(!dur)continue;
+  const prev=stretches.at(-1);
+  if(prev&&prev.key===key&&s-prev.e<=120000){prev.e=Math.max(prev.e,e);prev.sec+=dur}
+  else stretches.push({key,s,e,sec:dur});
+ }
+ const rBlocks=stretches.filter(b=>b.sec>=minDeep);
+ const deepBlockSec=rBlocks.reduce((n,b)=>n+b.sec,0);
+ const focusRatio=knownSec>0?Math.min(100,Math.round(deepBlockSec*100/knownSec)):0;
+ const hourWork=new Array(24).fill(0);
+ for(const a of v.activities||[]){const s=ms(a.start),e=ms(a.end);if(!Number.isFinite(s)||!Number.isFinite(e))continue;const h=new Date(s+zoneOffset).getUTCHours();hourWork[h]+=(a.estimated_seconds||Math.max(0,(e-s)/1000))}
+ let peakH=-1,peakSec=0;for(let h=0;h<24;h++)if(hourWork[h]>peakSec){peakSec=hourWork[h];peakH=h}
+ const switches=c.task_switches||0,avgStretch=switches>0&&work>0?Math.round(work/(switches+1)):(c.longest_seconds||work);
+ const topSrc=(c.fragment_sources||[])[0]||null;
+ const top1=th[0]||null,top1Pct=top1&&knownSec>0?Math.round(top1.seconds*100/knownSec):0;
+ const top2Sec=th.slice(0,2).reduce((n,g)=>n+g.seconds,0),top2Pct=top2Sec&&knownSec>0?Math.round(top2Sec*100/knownSec):0;
+ const who=whoLabel(),tName=top1?(top1.label.length>22?top1.label.slice(0,22)+'…':top1.label):'';
+ let headline='',tips=[];
+ if(top1){
+  if(switches>=6&&avgStretch<900){
+   headline='切屏偏碎 · 主线「'+tName+'」被'+(topSrc?topSrc.name:'多任务')+'打断 '+switches+' 次，平均每 '+duration(avgStretch)+' 切换一次';
+  }else if(commPct>=40){
+   headline='协作沟通主导 · '+who+' '+commPct+'% 时间用于沟通协作，深度产出 '+duration(deepSec);
+  }else if(top1Pct>=45||focusRatio>=45){
+   headline='深度推进 · '+who+' '+top1Pct+'% 时间聚焦在「'+tName+'」'+(c.longest_seconds>=900?'，最长连续专注 '+duration(c.longest_seconds):'');
+  }else{
+   headline='多线并行 · '+who+'共推进 '+th.length+' 件事，主线「'+tName+'」占 '+top1Pct+'%（'+duration(top1.seconds)+'）';
+  }
+ }
+ if(b7&&b7.peakH>=0){
+  const slot=pad(b7.peakH)+':00–'+pad((b7.peakH+1)%24)+':00';
+  tips.push('近 '+b7.days+' 天黄金时段：'+slot+' 是你'+(b7.useDeep?'深度产出':'投入')+'最稳定的窗口（日均 '+duration(b7.peakAvgSec)+'），建议把明天最难的核心任务固定排在这里，非紧急沟通推迟到之后批处理。');
+ }else if(peakH>=0&&peakSec>=600){
+  tips.push('黄金时段：'+pad(peakH)+':00–'+pad((peakH+1)%24)+':00 是'+who+'投入最集中的时段（'+duration(peakSec)+'），建议把明天最重要的核心任务优先排在这里。');
+ }
+ const recurringSrc=b7&&b7.topSources.length&&b7.topSources[0].days>=2?b7.topSources[0]:null;
+ if(topSrc&&topSrc.count>=2){
+  const ph=v.review?.peak_hour;
+  const repeatNote=recurringSrc&&recurringSrc.name===topSrc.name?'（近 '+b7.days+' 天内有 '+recurringSrc.days+' 天出现，累计 '+recurringSrc.count+' 次）':'';
+  tips.push('主要打断源：「'+topSrc.name+'」'+who+'造成了 '+topSrc.count+' 次短时切换'+repeatNote+(ph!=null?'，多集中在 '+pad(ph)+':00 附近':'')+'；建议在进入深度块前集中 10 分钟处理完消息并临时静音。');
+ }else if(recurringSrc){
+  tips.push('高频干扰惯犯：近 '+b7.days+' 天里「'+recurringSrc.name+'」反复在 '+recurringSrc.days+' 天中打断你的节奏（累计 '+recurringSrc.count+' 次），建议为其设定固定查看时段。');
+ }else if(switches>=5&&avgStretch<900){
+  tips.push('专注连续性：平均每 '+duration(avgStretch)+' 就会切换任务，建议明天用 25–45 分钟单任务时间块减少上下文切换成本。');
+ }
+ if(b7&&b7.avgLongest>=900&&c.longest_seconds>0&&c.longest_seconds<b7.avgLongest*0.75){
+  tips.push('连续性回落：'+who+'最长连续专注 '+duration(c.longest_seconds)+'，低于近 '+b7.days+' 天均值（'+duration(b7.avgLongest)+'）；明天可先锁定 1 段 45 分钟免打扰块找回节奏。');
+ }else if(th.length>=6&&top1Pct<28){
+  tips.push('主线收敛：'+who+'分散在 '+th.length+' 件事上（主线仅占 '+top1Pct+'%），明天可先选定 1–2 件高价值目标，完成前暂缓处理杂事。');
+ }else if(rBlocks.length>=1&&c.longest_seconds>=1200){
+  tips.push('节奏保持：已进入 '+rBlocks.length+' 段 '+Math.round(minDeep/60)+' 分钟以上连续专注块（最长 '+duration(c.longest_seconds)+'），适合继续沿用当前分段节奏。');
+ }
+ if(!tips.length&&v.review?.advice)tips.push(v.review.advice);
+ return{deepPct,commPct,miscPct,focusRatio,rBlocks:rBlocks.length,peakH,peakSec,switches,avgStretch,topSrc,top1,top1Pct,top2Pct,headline,tips,b7};
+}
+
 function render(){const v=view();if(!v)return;requestAnimationFrame(fitAxes);const c=v.continuity||{},activities=v.activities||[],comp=v.comparison||{},w=v.work_time||{},work=w.available?w.estimated_seconds:v.estimated_seconds,apps=appTotals(v),fallback=!activities.length&&apps.length>0,workText=work?duration(work):w.away_seconds&&!w.missing_seconds?'0分':'—';
  appColors=new Map(apps.map((a,i)=>[a.name,i<palette.length?palette[i]:'var(--misc)']));
  document.querySelectorAll('[data-period]').forEach(b=>{b.hidden=!(data.views||[]).some(x=>x.period===b.dataset.period);b.setAttribute('aria-selected',String(b.dataset.period===state.period));b.tabIndex=b.dataset.period===state.period?0:-1});moveSeg();
@@ -332,11 +437,25 @@ function render(){const v=view();if(!v)return;requestAnimationFrame(fitAxes);con
  let headline=v.review?.headline||v.summary||'这个时段还没有已整理的活动。',lede='';const th=themesOf(v),who=whoLabel(),blocks=fallback?workBlocks(v):[],hb=fallback&&(state.period==='day'||state.period==='range')?hourBuckets(v):[];
  const catSum=(v.categories||[]).reduce((n,c)=>n+(c.estimated_seconds||0),0),lb=blocks.reduce((p,b)=>!p||b[1]-b[0]>p[1]-p[0]?b:p,null),busy=hb.filter(x=>x.sec>=60).sort((a,b)=>b.sec-a.sec).slice(0,2);
  const typed=(v.categories||[]).filter(c=>c.estimated_seconds>=5).map(c=>({name:c.name==='未细分'?'其他':c.name,sec:c.estimated_seconds})).sort((a,b)=>b.sec-a.sec);
- if(typed.length&&!fallback){const known=catSum||th.reduce((n,g)=>n+g.seconds,0),left=w.available?Math.max(0,work-known):0,top=typed.slice(0,3),rest=typed.slice(3).reduce((n,c)=>n+c.sec,0);
-  headline=who+(work?(w.available?'电脑工作约 ':'认出的活动约 ')+duration(work)+'：':'的时间主要花在：')+top.map(c=>c.name+' '+duration(c.sec)).join(' · ')+(rest>=60?' · 其余类型 '+duration(rest):'');
-  lede=duration(known)+' 认得出在做什么（共 '+th.length+' 件事）'+(left>=300?'，另有 '+duration(left)+' 没认出具体内容':'')+'。'}
- else if(fallback&&work){headline=who+'电脑工作约 '+duration(work)+(state.period==='day'&&bounds.length?'（'+localClock(bounds[0])+'–'+localClock(bounds.at(-1))+'）':'')+'，但还没整理出具体做了什么。';
-  const order=busy.slice().sort((a,b)=>a.h-b.h);lede=(lb?'最长一次连续在电脑前 '+duration((lb[1]-lb[0])/1000)+'（'+localClock(lb[0])+'–'+localClock(lb[1])+'）':'')+(order.length?(lb?'；':'')+'最忙的是 '+order.map(x=>x.hh+'点（'+duration(x.sec)+'）').join('和'):'')+(lb||order.length?'。':'')+'整理之后，这里会写出你具体做了哪些事。'}
+ const fm=(typed.length&&!fallback)?analyzeFocus(v,th,work,c,typed):null;
+ if(fm){const known=catSum||th.reduce((n,g)=>n+g.seconds,0),left=w.available?Math.max(0,work-known):0;
+  headline=fm.headline||headline;
+  lede=(work?'总估时 '+duration(work)+' · ':'')+'深度产出 '+fm.deepPct+'% · 协作沟通 '+fm.commPct+'% · 浏览杂事 '+fm.miscPct+'%'+(left>=300?' · 未归类 '+duration(left):'');
+  const fs=$('focus-strip');fs.hidden=false;fs.replaceChildren();
+  const peakSub=fm.b7&&fm.b7.peakH>=0?'近 '+fm.b7.days+' 天常驻高峰 '+pad(fm.b7.peakH)+':00（日均 '+duration(fm.b7.peakAvgSec)+'）':(fm.peakH>=0?'该小时投入 '+duration(fm.peakSec):'积累更多记录后显示');
+  const srcSub=fm.topSrc?'短时打断 '+fm.topSrc.count+' 次'+(fm.b7&&fm.b7.topSources.length&&fm.b7.topSources[0].name===fm.topSrc.name&&fm.b7.topSources[0].days>=2?' · 近 '+fm.b7.days+' 天常客':''):(fm.b7&&fm.b7.topSources.length&&fm.b7.topSources[0].days>=2?'近 '+fm.b7.days+' 天常见：'+fm.b7.topSources[0].name:'节奏较平稳');
+  const pills=[
+   {k:'深度专注率',v:fm.focusRatio+'%',s:fm.rBlocks?fm.rBlocks+' 段连续专注块':'暂无 ≥15 分连续块',cls:fm.focusRatio>=45?'good':fm.focusRatio<20?'warn':''},
+   {k:'主线集中度',v:fm.top1Pct+'%',s:'前 2 项共占 '+fm.top2Pct+'%（共 '+th.length+' 件事）',cls:fm.top1Pct>=40?'good':th.length>=6&&fm.top1Pct<25?'warn':''},
+   {k:'黄金专注时段',v:fm.peakH>=0?pad(fm.peakH)+':00–'+pad((fm.peakH+1)%24)+':00':'—',s:peakSub,cls:''},
+   {k:'最大干扰源',v:fm.topSrc?fm.topSrc.name:'暂无明显干扰',s:srcSub,cls:fm.topSrc&&fm.topSrc.count>=3?'warn':'good'}
+  ];
+  for(const p of pills){const d=el('div','focus-pill'+(p.cls?' '+p.cls:''));d.append(el('div','fk',p.k),el('div','fv',p.v),el('div','fs',p.s));fs.append(d)}
+ }else{
+  $('focus-strip').hidden=true;
+  if(fallback&&work){headline=who+'电脑工作约 '+duration(work)+(state.period==='day'&&bounds.length?'（'+localClock(bounds[0])+'–'+localClock(bounds.at(-1))+'）':'')+'，但还没整理出具体做了什么。';
+   const order=busy.slice().sort((a,b)=>a.h-b.h);lede=(lb?'最长一次连续在电脑前 '+duration((lb[1]-lb[0])/1000)+'（'+localClock(lb[0])+'–'+localClock(lb[1])+'）':'')+(order.length?(lb?'；':'')+'最忙的是 '+order.map(x=>x.hh+'点（'+duration(x.sec)+'）').join('和'):'')+(lb||order.length?'。':'')+'整理之后，这里会写出你具体做了哪些事。'}
+ }
  $('recap-headline').textContent=headline;$('lede').textContent=lede;$('lede').hidden=!lede;renderWhere(v,th,work,w,catSum);renderSolarDial(v,work,workText,typed,c);
  $('known-time').textContent=workText;$('known-time').classList.toggle('na',workText==='—');$('work-label').textContent=w.available?'电脑工作估时':'已归类活动估时';
  const part=(label,sec)=>sec>=5?label+' '+duration(sec):'',parts=[part('已归类',w.classified_seconds),part('仅应用',w.app_attributed_seconds),part('其他',w.other_unclassified_seconds)].filter(Boolean),offParts=[part('未工作',w.away_seconds),part('采集不足',w.missing_seconds)].filter(Boolean);
@@ -356,8 +475,13 @@ function render(){const v=view();if(!v)return;requestAnimationFrame(fitAxes);con
  $('known-comparison').textContent=comp.available?comparisonText(work,w.available?comp.work_seconds:comp.estimated_seconds,comp,work>0&&(w.available?comp.work_seconds:comp.estimated_seconds)>0):workText==='—'?'还没有可估计的工作时间':activities.length?activities.length+'项活动':'按前台应用与输入状态估计';
  $('inference-note').hidden=!v.inferred_seconds&&!v.interpolated_seconds;$('inference-note').textContent=[v.inferred_seconds?'含邻接推断 '+duration(v.inferred_seconds):'',v.interpolated_seconds?'含关键帧插值 '+duration(v.interpolated_seconds):''].filter(Boolean).join('；')+(v.inferred_seconds||v.interpolated_seconds?'（任务时长里有一部分是按前后截图推出来的）':'');
  $('data-explain').hidden=['work-breakdown','inference-note','work-rule','work-unclassified'].every(id=>$(id).hidden);
- renderTasks(v,fallback,apps);renderSide(v,fallback);renderRhythm(v,fallback);renderSources(v);renderStoryboard(v,fallback);renderByApp(v,fallback,apps);$('next-step').hidden=!v.review?.advice;
- $('advice-title').textContent=state.period==='week'?'下周试一件事':state.period==='month'?'下个月试一件事':'下次试一件事';$('advice').textContent=v.review?.advice||'';
+ renderTasks(v,fallback,apps);renderSide(v,fallback);renderRhythm(v,fallback);renderSources(v);renderStoryboard(v,fallback);renderByApp(v,fallback,apps);
+ const coachTips=fm?.tips||[],primaryAdvice=coachTips[0]||v.review?.advice||'';
+ $('next-step').hidden=!primaryAdvice;
+ $('advice-title').textContent=state.period==='week'?'本周时间管理诊断':state.period==='month'?'本月时间管理诊断':'时间管理诊断';
+ $('advice').textContent=primaryAdvice;
+ const cl=$('coach-list');cl.replaceChildren();
+ if(coachTips.length>1){cl.hidden=false;for(const t of coachTips.slice(1))cl.append(el('li','',t))}else cl.hidden=true;
  $('records-summary').textContent=fallback?'完整记录 · '+appSpans(v).length+'段应用记录，按时间查看':'完整记录 · '+activities.length+'项活动，按时间查看';
  $('about-summary').textContent='关于数据'+(w.available&&w.missing_seconds?' · '+duration(w.missing_seconds)+'采集不足':!w.available&&v.unknown_seconds?' · '+duration(v.unknown_seconds)+'任务未估时':'');
  $('data-note').textContent=(v.analyzed_batches?'已整理 '+v.analyzed_batches+'段记录。':'')+(w.available?'电脑工作估时 '+workText+'，含未归类 '+(w.unclassified_seconds?duration(w.unclassified_seconds):'0分')+'。':v.estimated_seconds?'已归类活动估时 '+duration(v.estimated_seconds)+'。':'暂时不足以估计活动时长。')+(v.legacy_coverage_seconds?' 另有 '+duration(v.legacy_coverage_seconds)+'旧版记录范围。':'')+(c.missing_observation_batches?' 部分旧记录缺少任务切换信息。':'');

@@ -11,10 +11,13 @@
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <pthread.h>
 
-static NSString *frontmost(void) {
+static void frontmostWindowInfo(NSString **outApp, NSString **outTitle) {
     // NSWorkspace caches the active application in a CLI without an AppKit
     // event loop. Query WindowServer each time instead; no AX permission,
     // event tap, screenshot, or permanent helper process is required.
+    NSString *app=@"";
+    NSString *title=@"";
+    pid_t frontPID=0;
     NSArray *windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,kCGNullWindowID));
     for(NSDictionary *window in windows) {
         if([window[(__bridge NSString *)kCGWindowLayer] intValue]!=0) continue;
@@ -22,24 +25,28 @@ static NSString *frontmost(void) {
         CGRect bounds=CGRectZero;
         if(!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds],&bounds) || bounds.size.width<=1 || bounds.size.height<=1) continue;
         pid_t pid=[window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
-        NSString *bundle=[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier;
-        if(bundle.length) return bundle;
+        if(frontPID==0) {
+            NSString *bundle=[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier;
+            if(!bundle.length) continue;
+            frontPID=pid;
+            app=bundle;
+        }
+        if(pid==frontPID) {
+            NSString *name=window[(__bridge NSString *)kCGWindowName];
+            if([name isKindOfClass:NSString.class] && name.length) {
+                title=name;
+                break;
+            }
+        }
     }
-    return @"";
+    if(outApp) *outApp=app;
+    if(outTitle) *outTitle=title;
 }
 
-static NSString *frontmostWindowTitle(void) {
-    NSArray *windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,kCGNullWindowID));
-    for(NSDictionary *window in windows) {
-        if([window[(__bridge NSString *)kCGWindowLayer] intValue]!=0) continue;
-        if([window[(__bridge NSString *)kCGWindowAlpha] doubleValue]<=0) continue;
-        CGRect bounds=CGRectZero;
-        if(!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds],&bounds) || bounds.size.width<=1 || bounds.size.height<=1) continue;
-        NSString *title=window[(__bridge NSString *)kCGWindowName];
-        if([title isKindOfClass:NSString.class] && title.length) return title;
-        return @"";
-    }
-    return @"";
+static NSString *frontmost(void) {
+    NSString *app=@"";
+    frontmostWindowInfo(&app, NULL);
+    return app;
 }
 
 char *dg_environment(void) {
@@ -60,9 +67,12 @@ char *dg_environment(void) {
         if(info) CFRelease(info);
         NSDictionary *session=CFBridgingRelease(CGSessionCopyCurrentDictionary());
         BOOL locked=[session[@"CGSSessionScreenIsLocked"] boolValue] || (session && ![session[(__bridge NSString *)kCGSessionOnConsoleKey] boolValue]);
+        NSString *frontApp=@"";
+        NSString *frontTitle=@"";
+        frontmostWindowInfo(&frontApp, &frontTitle);
         NSDictionary *env=@{
-            @"app":frontmost(),
-            @"window_title":frontmostWindowTitle(),
+            @"app":frontApp,
+            @"window_title":frontTitle,
             @"idle_seconds":@(CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState,kCGAnyInputEventType)),
             @"screen_off":(CGDisplayIsAsleep(CGMainDisplayID()) || CGMainDisplayID()==0)?@YES:@NO,
             @"locked":locked?@YES:@NO, @"on_battery":battery?@YES:@NO, @"battery_percent":@(percent),

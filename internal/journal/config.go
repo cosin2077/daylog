@@ -31,7 +31,7 @@ type Config struct {
 	MaxStorageBytes      int64             `json:"max_storage_bytes"`
 	MaxPendingBatches    int               `json:"max_pending_batches"`
 	BlockedApps          []string          `json:"blocked_apps"`
-	BlockedTitleKeywords []string          `json:"blocked_title_keywords,omitempty"`
+	BlockedTitleKeywords []string          `json:"blocked_title_keywords"`
 	Power                PowerConfig       `json:"power"`
 	Agent               AgentConfig       `json:"agent"`
 	Update              UpdateConfig      `json:"update"`
@@ -178,12 +178,11 @@ func validateEndpoint(raw string) error {
 
 func ReadConfig(root string) (Config, error) {
 	c := DefaultConfig()
-	f, err := os.Open(filepath.Join(root, "config.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "config.json"))
 	if err != nil {
 		return c, err
 	}
-	defer f.Close()
-	d := json.NewDecoder(f)
+	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.DisallowUnknownFields()
 	if err = d.Decode(&c); err != nil {
 		return c, errors.New("invalid config.json; check field names and JSON syntax")
@@ -191,6 +190,22 @@ func ReadConfig(root string) (Config, error) {
 	var extra any
 	if d.Decode(&extra) != io.EOF {
 		return c, errors.New("configuration contains trailing content")
+	}
+	// Pre-v0.17 configs serialized `"blocked_apps": []` as the old empty default
+	// and had no `"blocked_title_keywords"` key. Upgrade those configs to the new
+	// privacy defaults automatically while still respecting an explicit clear once
+	// `"blocked_title_keywords"` is present.
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) == nil {
+		if _, hasTitleKey := fields["blocked_title_keywords"]; !hasTitleKey && len(c.BlockedApps) == 0 {
+			c.BlockedApps = DefaultBlockedApps()
+		}
+	}
+	if c.BlockedApps == nil {
+		c.BlockedApps = []string{}
+	}
+	if c.BlockedTitleKeywords == nil {
+		c.BlockedTitleKeywords = []string{}
 	}
 	return c, c.Validate()
 }
