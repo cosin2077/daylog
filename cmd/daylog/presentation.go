@@ -55,7 +55,11 @@ func writeConfig(w io.Writer, root string, c journal.Config) {
 	fmt.Fprintln(w, "  配置文件  "+filepath.Join(root, "config.json"))
 	mode := "仅记录，自动整理已关闭"
 	if c.AI.Enabled {
-		mode = "自定义 API · " + readable(c.AI.Model)
+		if journal.IsLocalEndpoint(c.AI.Endpoint) && !c.AI.FallbackAfterAgents {
+			mode = "本地模型（截图不出本机） · " + readable(c.AI.Model)
+		} else {
+			mode = "自定义 API · " + readable(c.AI.Model)
+		}
 		if c.AI.FallbackAfterAgents {
 			mode = "本机 Agent · " + strings.Join(c.Agent.Order, " → ") + " → API 回退"
 		}
@@ -92,13 +96,22 @@ func writeConfig(w io.Writer, root string, c journal.Config) {
 		fmt.Fprintf(w, "  空闲暂停  无输入达到 %s\n", statusDuration(time.Duration(c.IdleSeconds)*time.Second))
 	}
 	fmt.Fprintf(w, "  图像设置  高度 %d px · JPEG 质量 %d\n", c.Height, c.Quality)
-	fmt.Fprintf(w, "  保存期限  已处理原图按文件年龄保留 %d 天 · 日记 %d 天\n", c.RawRetentionDays, c.ReportRetentionDays)
+	if c.DeleteAfterAnalysis {
+		fmt.Fprintf(w, "  保存期限  已处理原图分析完即焚 · 日记 %d 天\n", c.ReportRetentionDays)
+	} else {
+		fmt.Fprintf(w, "  保存期限  已处理原图按文件年龄保留 %d 天 · 日记 %d 天\n", c.RawRetentionDays, c.ReportRetentionDays)
+	}
 	fmt.Fprintf(w, "  存储上限  %s · 待整理最多 %d 段\n", statusBytes(c.MaxStorageBytes), c.MaxPendingBatches)
 	blocked := "无"
 	if len(c.BlockedApps) > 0 {
 		blocked = readable(strings.Join(c.BlockedApps, "、"))
 	}
 	fmt.Fprintln(w, "  排除应用  "+blocked)
+	blockedTitles := "无"
+	if len(c.BlockedTitleKeywords) > 0 {
+		blockedTitles = readable(strings.Join(c.BlockedTitleKeywords, "、"))
+	}
+	fmt.Fprintln(w, "  排除标题  "+blockedTitles)
 	updateSource := "尚未设置"
 	if c.Update.Source != "" {
 		updateSource = readable(c.Update.Source)

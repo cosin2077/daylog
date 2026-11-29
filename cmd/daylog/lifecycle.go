@@ -281,6 +281,15 @@ func startRecording(ctx context.Context, s *journal.Store, login, asJSON bool) e
 		return output(map[string]any{"state": "running", "data_dir": s.Root, "status": status})
 	}
 	fmt.Println("Daylog 已在后台运行。用 daylog today 查看今天，用 daylog stop 停止。")
+	if cfg, cfgErr := journal.ReadConfig(s.Root); cfgErr == nil {
+		p := journal.PrivacySummary(cfg)
+		retention := fmt.Sprintf("原图保留 %d 天", p.RawRetentionDays)
+		if p.DeleteAfterAnalysis {
+			retention = "原图分析完即焚"
+		}
+		fmt.Printf("隐私概览：%s · %s · 已屏蔽 %d 个敏感应用、%d 个敏感标题词\n", p.Destination, retention, p.BlockedApps, p.BlockedTitleKeywords)
+		fmt.Println("随时暂停：daylog pause；清理最近记录：daylog forget --minutes 15")
+	}
 	if status.Error != "" {
 		fmt.Println("当前等待：" + recordingReason(status.Error))
 	}

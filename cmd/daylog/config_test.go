@@ -135,3 +135,34 @@ func TestFailureNotificationsTogglePreservesAnalysis(t *testing.T) {
 		t.Fatal("notification toggle changed analysis or diagnostics")
 	}
 }
+
+func TestLocalModelPresetsAndPrivacyConfigOptions(t *testing.T) {
+	s := configStore(t)
+	var out bytes.Buffer
+	if err := configure(s, []string{"--ollama", "qwen2.5vl:7b", "--delete-after-analysis=true", "--blocked-titles", "Incognito,银行"}, strings.NewReader(""), &out, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c, err := journal.ReadConfig(s.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AI.Enabled || c.AI.Endpoint != journal.OllamaDefaultEndpoint || c.AI.Model != "qwen2.5vl:7b" || c.Agent.Enabled || c.AI.FallbackAfterAgents {
+		t.Fatalf("ollama preset did not configure strict local-only mode: %+v", c)
+	}
+	if !c.DeleteAfterAnalysis || len(c.BlockedTitleKeywords) != 2 {
+		t.Fatalf("privacy flags not saved: %+v", c)
+	}
+	if err := configure(s, []string{"--lmstudio", "qwen2.5-vl", "--blocked-apps", "default"}, strings.NewReader(""), &out, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = journal.ReadConfig(s.Root)
+	if c.AI.Endpoint != journal.LMStudioDefaultEndpoint || c.AI.Model != "qwen2.5-vl" || len(c.BlockedApps) == 0 {
+		t.Fatalf("lmstudio preset or default blocked apps failed: %+v", c)
+	}
+	if err := configure(s, []string{"--ollama", "a", "--lmstudio", "b"}, strings.NewReader(""), &out, func(string) error { return nil }); err == nil {
+		t.Fatal("accepted conflicting local presets")
+	}
+	if raw, err := commandOutput(t, "--data", s.Root, "forget", "--minutes", "15", "--json"); err != nil || !strings.Contains(string(raw), `"deleted_frames":0`) {
+		t.Fatalf("forget command failed: %s %v", string(raw), err)
+	}
+}

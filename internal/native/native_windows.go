@@ -163,6 +163,12 @@ func (Desktop) Environment(ctx context.Context) (Environment, error) {
 	if !env.Locked {
 		h, _, _ := foreground.Call()
 		env.App = windowApp(h)
+		if h != 0 {
+			text := make([]uint16, 512)
+			if n, _, _ := windowText.Call(h, uintptr(unsafe.Pointer(&text[0])), uintptr(len(text))); n > 0 {
+				env.WindowTitle = windows.UTF16ToString(text[:n])
+			}
+		}
 	}
 	input := struct{ Size, Tick uint32 }{Size: 8}
 	if ok, _, _ := lastInput.Call(uintptr(unsafe.Pointer(&input))); ok != 0 {

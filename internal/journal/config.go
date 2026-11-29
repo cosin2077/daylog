@@ -25,12 +25,14 @@ type Config struct {
 	MaxGapSeconds       int               `json:"max_observation_gap_seconds"`
 	MaxImagesPerDay     int               `json:"max_images_per_day"`
 	MaxImages           int               `json:"max_images_per_batch"`
-	RawRetentionDays    int               `json:"raw_retention_days"`
-	ReportRetentionDays int               `json:"report_retention_days"`
-	MaxStorageBytes     int64             `json:"max_storage_bytes"`
-	MaxPendingBatches   int               `json:"max_pending_batches"`
-	BlockedApps         []string          `json:"blocked_apps"`
-	Power               PowerConfig       `json:"power"`
+	RawRetentionDays     int               `json:"raw_retention_days"`
+	DeleteAfterAnalysis  bool              `json:"delete_after_analysis,omitempty"`
+	ReportRetentionDays  int               `json:"report_retention_days"`
+	MaxStorageBytes      int64             `json:"max_storage_bytes"`
+	MaxPendingBatches    int               `json:"max_pending_batches"`
+	BlockedApps          []string          `json:"blocked_apps"`
+	BlockedTitleKeywords []string          `json:"blocked_title_keywords,omitempty"`
+	Power                PowerConfig       `json:"power"`
 	Agent               AgentConfig       `json:"agent"`
 	Update              UpdateConfig      `json:"update"`
 	Diagnostics         DiagnosticsConfig `json:"diagnostics"`
@@ -79,7 +81,7 @@ func DefaultConfig() Config {
 	return Config{IntervalSeconds: 30, Height: 720, Quality: 60, IdleSeconds: 1200,
 		MinSaveSeconds: 90, HeartbeatSeconds: 300, ChangeThreshold: 0.005,
 		BatchSeconds: 900, TargetImages: 4, MaxImages: 8, MaxGapSeconds: 300, MaxImagesPerDay: 1536, RawRetentionDays: 3, ReportRetentionDays: 90, MaxStorageBytes: 256 << 20,
-		MaxPendingBatches: 96, BlockedApps: []string{},
+		MaxPendingBatches: 96, BlockedApps: DefaultBlockedApps(), BlockedTitleKeywords: DefaultBlockedTitleKeywords(),
 		Update:      UpdateConfig{Source: DefaultUpdateSource},
 		Power:       PowerConfig{BatteryIntervalSeconds: 120, LowPowerIntervalSeconds: 180, PauseBelowPercent: 20},
 		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: []string{"claude", "codex", "hermes"}, TimeoutSeconds: 180, InheritLoginEnv: true},

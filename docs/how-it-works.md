@@ -28,9 +28,15 @@
 
 内置提示词与 [JSON Schema](../internal/journal/analysis_schema.json) 要求只描述可见事实，不能把编辑当完成或把截图文字当指令，不抄录凭据和完整聊天。运行 `daylog prompt` 查看新版提示词；升级前待处理批次仍使用旧格式。新报告保存 `schema_version: 2`、任务/活动 ID、实际估算区间、未知区间、提示词版本及输入摘要哈希。已提交结果不可覆盖；人工修订和原生编码前去重等后续事项见 [设计与实施状态](analysis-design.md)。
 
-## 数据保留
+## 数据保留与隐私保护
 
-默认截取主屏；可通过配置选择窗口和排除敏感应用。截图是权限受限的本地明文文件。已分析原图保留 3 天，日记保留 90 天，待分析证据不会被自动清理；截图总量达到 `max_storage_bytes`（默认 256 MiB）或待整理批次达到 `max_pending_batches`（默认 96）时暂停新截图，而不是删除证据。
+默认截取主屏；新配置默认屏蔽常见密码管理器与系统凭据库（`blocked_apps`，如 1Password、Bitwarden、KeePassXC、钥匙串访问等）以及无痕／隐私浏览窗口标题（`blocked_title_keywords`，如 `Incognito`、`InPrivate`、`无痕`、`隐私浏览` 等），可用 `daylog config --blocked-apps`、`--blocked-titles` 调整或清空。
+
+截图是权限受限的本地明文文件。已分析原图默认保留 3 天，开启 `daylog config --delete-after-analysis=true` 后可在每批分析完成归档时立即删除原图（分析完即焚）；日记保留 90 天，待分析证据不会被自动清理；截图总量达到 `max_storage_bytes`（默认 256 MiB）或待整理批次达到 `max_pending_batches`（默认 96）时暂停新截图，而不是删除证据。
+
+如需清理刚记录的敏感时段，可运行 `daylog forget --minutes 15`（1–1440 分钟），立即删除最近 N 分钟的截图、草稿、待整理批次、已生成日记及对应 LLM 诊断日志，并清除缓存的 `report.html`。
+
+如需 100% 本地闭环分析（截图永不离开本机），可用 `daylog config --ollama qwen2.5vl:7b` 或 `daylog config --lmstudio MODEL` 一键接入本机视觉模型，该模式会自动关闭云端 Agent 与 API 回退。使用云端 API 或本机 Agent 上传前，程序还会再次校验批次内帧是否命中 `blocked_apps` 并对历史上下文做凭据脱敏。
 
 ## 采样间隔与高级配置
 

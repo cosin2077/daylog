@@ -10,8 +10,10 @@
 daylog start                 # 开始记录（自动创建配置、准备后台并检查权限）
 daylog today                 # 查看今天；today yesterday 查看昨天
 daylog report                # 在浏览器打开日／周／月报告
+daylog web                   # 打开本地可视化配置控制台（模型、隐私、采集与 Notion）
 daylog pause --minutes 30    # 暂停 1–1440 分钟，到时自动恢复
 daylog resume                # 提前恢复
+daylog forget --minutes 15   # 立即清理最近 15 分钟的截图、记录与诊断日志
 daylog stop                  # 停止记录
 daylog status                # 六行概览：状态、今天估时、最近截图、待整理、报告、下一步
 ```
@@ -84,14 +86,21 @@ daylog report --from 2026-10-13T14:00:00+08:00 --to 2026-10-13T16:00:00+08:00 --
 - `usage/`：每日调用次数与已知 token 用量；`logs/`：本地诊断日志（默认 7 天、32 MiB 上限）。
 - `integrations/`：Notion Token 的加密文件与本机密钥，迁移时需一起保留。
 
-已分析原图保留 3 天，日记保留 90 天；待分析截图不会被自动删除，截图总量达到 256 MiB 或待整理批次达到 96 时暂停新截图。截图只在分析时发送给你配置的 Agent 或 API 模型。旧版 `~/Library/Application Support/Daylog` 会自动迁移。文件结构与 JSON 字段见 [数据目录说明](skills/daylog/references/data-layout.md)。
+已分析原图保留 3 天（可设 `daylog config --delete-after-analysis=true` 开启分析完即焚），日记保留 90 天；待分析截图不会被自动删除，截图总量达到 256 MiB 或待整理批次达到 96 时暂停新截图。默认屏蔽常见密码管理器（1Password / Bitwarden / KeePass / 钥匙串等）及无痕／隐私浏览窗口标题；可用 `daylog config --blocked-apps`、`--blocked-titles` 调整，或用 `daylog forget --minutes 15` 一键清理最近记录。如需 100% 本地不联网分析，可用 `daylog config --ollama qwen2.5vl:7b` 或 `--lmstudio MODEL` 一键接入本机视觉模型（截图永不出本机）。旧版 `~/Library/Application Support/Daylog` 会自动迁移。文件结构与 JSON 字段见 [数据目录说明](skills/daylog/references/data-layout.md)。
 
 ## 配置
+
+推荐直接运行 `daylog web` 在浏览器中可视化配置（仅监听本机回环地址，支持深浅双主题与一键重启生效）；也可以在终端通过 `daylog config` 修改：
 
 ```sh
 daylog config                                  # 查看配置概览（隐藏密钥）
 daylog config --profile balanced|battery|detailed
 daylog config --idle-minutes 20                # 无键鼠输入多久算离开；0 关闭
+daylog config --ollama qwen2.5vl:7b            # 一键接入本机 Ollama 视觉模型（100% 本地，截图不出本机）
+daylog config --lmstudio MODEL                 # 一键接入本机 LM Studio 视觉模型（100% 本地）
+daylog config --delete-after-analysis=true     # 分析完成后立即删除本地原图（分析完即焚）
+daylog config --blocked-apps default|应用1,应用2    # 屏蔽敏感应用（default 恢复默认密码管理器名单）
+daylog config --blocked-titles default|词1,词2      # 屏蔽敏感窗口标题（default 恢复默认无痕／密码词表）
 daylog config --agent claude,hermes            # 指定 Agent 顺序；--agent auto 恢复默认
 daylog config --endpoint https://api.example.com/v1/chat/completions --model vision-model --api-key-stdin
 ```

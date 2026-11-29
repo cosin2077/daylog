@@ -407,8 +407,32 @@ func (s *Store) Commit(r Report, source string) error {
 		if err = WriteJSON(path, r); err != nil {
 			return err
 		}
-		return s.archiveBatch(b.ID)
+		if err = s.archiveBatch(b.ID); err != nil {
+			return err
+		}
+		if cfg, cfgErr := ReadConfig(s.Root); cfgErr == nil && cfg.DeleteAfterAnalysis {
+			s.deleteBatchFrames(b)
+		}
+		return nil
 	})
+}
+
+func (s *Store) deleteBatchFrames(b Batch) {
+	dirs := map[string]bool{}
+	for _, f := range b.Frames {
+		p, err := s.FramePath(f)
+		if err != nil {
+			continue
+		}
+		_ = os.Remove(p)
+		dirs[filepath.Dir(p)] = true
+	}
+	framesRoot := filepath.Join(s.Root, "frames")
+	for dir := range dirs {
+		if dir != framesRoot {
+			_ = os.Remove(dir)
+		}
+	}
 }
 
 func (s *Store) Reports(start, end time.Time) ([]Report, error) {
@@ -569,7 +593,7 @@ func (s *Store) Cleanup(c Config, now time.Time) error {
 			}
 			// Keep processed evidence for the configured retention; remove only
 			// abandoned/unselected frames immediately, after a crash grace period.
-			if info.ModTime().Before(cutoff) || (!owned[id] && now.Sub(info.ModTime()) > time.Minute) {
+			if c.DeleteAfterAnalysis || info.ModTime().Before(cutoff) || (!owned[id] && now.Sub(info.ModTime()) > time.Minute) {
 				if err = os.Remove(path); err != nil {
 					return err
 				}

@@ -1,0 +1,1456 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="daylog-csrf" content="__DAYLOG_CSRF__">
+<title>Daylog 控制台 · 日晷天文台</title>
+<style>
+:root,[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#07080a;
+  --bg-glow:radial-gradient(900px 520px at 82% -10%,rgba(240,185,91,.13),transparent 62%),radial-gradient(760px 460px at 8% 6%,rgba(56,189,148,.10),transparent 60%);
+  --surface:rgba(16,18,22,.82);
+  --surface-solid:#101216;
+  --surface-2:rgba(24,27,34,.88);
+  --surface-hover:rgba(32,36,45,.92);
+  --ink:#f2efe9;
+  --ink-2:#b6b2a9;
+  --muted:#7d7b74;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.15);
+  --accent:#38bd94;
+  --accent-soft:rgba(56,189,148,.14);
+  --accent-ink:#6ee7b7;
+  --solar:#f0b95b;
+  --solar-soft:rgba(240,185,91,.14);
+  --danger:#f87171;
+  --danger-soft:rgba(248,113,113,.13);
+  --shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05);
+  --radius:16px;
+  --radius-sm:10px;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f2ea;
+  --bg-glow:radial-gradient(900px 520px at 82% -10%,rgba(216,154,68,.16),transparent 62%),radial-gradient(760px 460px at 8% 6%,rgba(35,89,67,.08),transparent 60%);
+  --surface:rgba(255,253,248,.88);
+  --surface-solid:#fffdf8;
+  --surface-2:#f0ece1;
+  --surface-hover:#e8e2d4;
+  --ink:#1b1d1a;
+  --ink-2:#4f524a;
+  --muted:#78776e;
+  --line:rgba(27,29,26,.09);
+  --line-strong:rgba(27,29,26,.18);
+  --accent:#235943;
+  --accent-soft:rgba(35,89,67,.10);
+  --accent-ink:#1c4a37;
+  --solar:#c67c28;
+  --solar-soft:rgba(198,124,40,.13);
+  --danger:#c24141;
+  --danger-soft:rgba(194,65,65,.10);
+  --shadow:0 14px 36px rgba(34,29,18,.08),inset 0 1px 0 rgba(255,255,255,.7);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%}
+body{
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  background:var(--bg);
+  background-image:var(--bg-glow);
+  background-attachment:fixed;
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+code,pre,.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+
+/* Top bar */
+.topbar{
+  position:sticky;top:0;z-index:40;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  background:color-mix(in srgb,var(--bg) 78%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{
+  max-width:1120px;margin:0 auto;padding:12px 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:34px;height:34px;border-radius:10px;
+  background:linear-gradient(135deg,var(--accent-soft),var(--solar-soft));
+  border:1px solid var(--line-strong);
+  display:grid;place-items:center;flex:none;
+}
+.brand-title{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.brand-sub{font-size:12px;color:var(--muted)}
+.top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.pill{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:5px 11px;border-radius:999px;font-size:12px;font-weight:550;
+  border:1px solid var(--line);background:var(--surface);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.running .dot{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.pill.paused .dot{background:var(--solar);box-shadow:0 0 10px var(--solar)}
+.pill.stopped .dot{background:var(--muted)}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:7px 13px;border-radius:10px;font-size:13px;font-weight:550;
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+  transition:background .15s,border-color .15s,transform .1s;text-decoration:none;
+}
+.btn:hover{background:var(--surface-hover);border-color:var(--line-strong)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.48;cursor:not-allowed;transform:none}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 78%,var(--solar)));
+  color:#06130e;border-color:transparent;font-weight:650;
+}
+[data-theme="light"] .btn-primary{color:#fff}
+.btn-primary:hover{filter:brightness(1.06);background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 78%,var(--solar)))}
+.btn-solar{background:var(--solar-soft);border-color:color-mix(in srgb,var(--solar) 38%,transparent);color:var(--solar)}
+.btn-danger{background:var(--danger-soft);border-color:color-mix(in srgb,var(--danger) 35%,transparent);color:var(--danger)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn-ghost:hover{background:var(--surface-2);color:var(--ink)}
+.btn-sm{padding:5px 10px;font-size:12px;border-radius:8px}
+
+/* Layout */
+.shell{
+  max-width:1120px;margin:0 auto;padding:26px 24px 120px;
+  display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start;
+}
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;padding:18px 16px 120px;gap:18px}
+  .nav{flex-direction:row;overflow-x:auto;position:static!important;padding-bottom:4px}
+  .nav-item{white-space:nowrap;flex:none}
+}
+.nav{
+  position:sticky;top:76px;
+  display:flex;flex-direction:column;gap:4px;
+}
+.nav-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 13px;border-radius:12px;
+  border:1px solid transparent;background:transparent;
+  color:var(--ink-2);font-size:13.5px;font-weight:500;text-align:left;
+  transition:all .15s;
+}
+.nav-item:hover{background:var(--surface);color:var(--ink)}
+.nav-item.active{
+  background:var(--surface);border-color:var(--line-strong);color:var(--ink);
+  box-shadow:0 6px 20px rgba(0,0,0,.12);
+}
+.nav-item svg{width:16px;height:16px;opacity:.8;flex:none}
+.nav-item.active svg{color:var(--solar);opacity:1}
+.nav-meta{
+  margin-top:16px;padding:12px 13px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface);
+  font-size:11.5px;color:var(--muted);line-height:1.55;word-break:break-all;
+}
+.nav-meta strong{display:block;color:var(--ink-2);margin-bottom:3px;font-weight:600}
+
+/* Sections & Cards */
+.section{display:none;flex-direction:column;gap:18px;animation:fadeUp .2s ease}
+.section.active{display:flex}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+.sec-head h1{margin:0;font-size:22px;font-weight:680;letter-spacing:-.02em}
+.sec-head p{margin:4px 0 0;font-size:13.5px;color:var(--ink-2)}
+
+.card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow);
+  backdrop-filter:blur(12px);
+}
+.card-title{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin-bottom:14px;
+}
+.card-title h2{margin:0;font-size:15.5px;font-weight:640}
+.card-title p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+
+/* Privacy hero */
+.posture{
+  position:relative;overflow:hidden;
+  border-radius:var(--radius);padding:22px 24px;
+  border:1px solid var(--line-strong);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent-soft) 90%,var(--surface-solid)),color-mix(in srgb,var(--solar-soft) 65%,var(--surface-solid)));
+  box-shadow:var(--shadow);
+}
+.posture.cloud{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--solar-soft) 85%,var(--surface-solid)),var(--surface));
+}
+.posture-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.posture-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:650;letter-spacing:.02em;
+  background:var(--accent-soft);color:var(--accent-ink);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+}
+.posture.cloud .posture-badge{
+  background:var(--solar-soft);color:var(--solar);border-color:color-mix(in srgb,var(--solar) 35%,transparent);
+}
+.posture h2{margin:10px 0 4px;font-size:19px;font-weight:680;letter-spacing:-.015em}
+.posture-desc{margin:0;font-size:13px;color:var(--ink-2)}
+.posture-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.tag{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 10px;border-radius:999px;font-size:12px;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink-2);
+}
+
+/* Stat grid */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px 16px;
+}
+.stat-label{font-size:12px;color:var(--muted)}
+.stat-val{font-size:21px;font-weight:700;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat-sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+
+/* Choice cards (AI modes & Profiles) */
+.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.choice-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:680px){.choice-grid,.choice-grid.three{grid-template-columns:1fr}}
+.choice{
+  position:relative;text-align:left;padding:16px 17px;border-radius:14px;
+  background:var(--surface-2);border:1.5px solid var(--line);
+  transition:border-color .15s,background .15s,transform .12s;
+}
+.choice:hover{background:var(--surface-hover);border-color:var(--line-strong)}
+.choice.selected{
+  border-color:var(--solar);
+  background:color-mix(in srgb,var(--solar-soft) 45%,var(--surface));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--solar) 30%,transparent);
+}
+.choice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.choice-name{font-size:14.5px;font-weight:650;color:var(--ink)}
+.choice-badge{
+  font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600;
+  background:var(--surface);color:var(--ink-2);border:1px solid var(--line);
+}
+.choice-badge.local{background:var(--accent-soft);color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.choice-desc{font-size:12.5px;color:var(--ink-2);line-height:1.5;margin:0}
+
+/* Form rows */
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:640px){.form-grid{grid-template-columns:1fr}}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.full{grid-column:1/-1}
+.field label{font-size:12.5px;font-weight:580;color:var(--ink-2)}
+.field .hint{font-size:11.5px;color:var(--muted)}
+.input,select.input{
+  width:100%;padding:9px 12px;border-radius:10px;
+  border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);
+  outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.input:focus{border-color:var(--solar);box-shadow:0 0 0 3px var(--solar-soft)}
+
+/* Switch row */
+.switch-row{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:14px 16px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line);
+}
+.switch-row + .switch-row{margin-top:10px}
+.switch-title{font-size:14px;font-weight:600}
+.switch-desc{font-size:12.5px;color:var(--muted);margin-top:2px}
+.switch{
+  position:relative;width:44px;height:25px;flex:none;
+}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.slider{
+  position:absolute;inset:0;border-radius:999px;cursor:pointer;
+  background:var(--line-strong);transition:.2s;
+}
+.slider:before{
+  content:"";position:absolute;width:19px;height:19px;left:3px;top:3px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:.2s;
+}
+.switch input:checked + .slider{background:var(--accent)}
+.switch input:checked + .slider:before{transform:translateX(19px)}
+
+/* Agent order list */
+.agent-list{display:flex;flex-direction:column;gap:8px}
+.agent-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+}
+.agent-left{display:flex;align-items:center;gap:10px}
+.agent-rank{
+  width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+  font-size:11.5px;font-weight:700;background:var(--surface);color:var(--solar);border:1px solid var(--line);
+}
+.agent-name{font-weight:620;font-size:13.5px}
+.agent-status{font-size:11.5px;padding:2px 8px;border-radius:999px}
+.agent-status.ok{background:var(--accent-soft);color:var(--accent-ink)}
+.agent-status.no{background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+.agent-actions{display:flex;align-items:center;gap:4px}
+
+/* Chip editor */
+.chips-box{
+  display:flex;flex-wrap:wrap;gap:7px;padding:10px;min-height:48px;
+  border-radius:12px;border:1px solid var(--line-strong);background:var(--bg);
+}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 9px;border-radius:999px;font-size:12.5px;
+  background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);
+}
+.chip button{
+  border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:14px;line-height:1;
+}
+.chip button:hover{color:var(--danger)}
+.chip-add{display:flex;gap:8px;margin-top:10px}
+.chip-add input{flex:1}
+.quick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.quick-chip{
+  padding:4px 10px;border-radius:999px;font-size:12px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.quick-chip:hover{border-color:var(--solar);color:var(--ink)}
+
+/* Segmented pills */
+.seg{
+  display:inline-flex;padding:3px;border-radius:11px;
+  background:var(--bg);border:1px solid var(--line-strong);gap:2px;flex-wrap:wrap;
+}
+.seg button{
+  border:0;background:transparent;padding:6px 12px;border-radius:8px;
+  font-size:12.5px;color:var(--ink-2);font-weight:550;
+}
+.seg button.active{background:var(--surface-2);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+
+/* Advanced details */
+details.adv{
+  border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;
+}
+details.adv summary{
+  list-style:none;cursor:pointer;padding:14px 18px;font-weight:600;font-size:13.5px;
+  display:flex;align-items:center;justify-content:space-between;color:var(--ink-2);
+}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
+.adv-body{padding:18px}
+
+/* Quick action bar */
+.action-row{display:flex;gap:10px;flex-wrap:wrap}
+
+/* Floating Save Bar */
+.savebar{
+  position:fixed;left:50%;bottom:20px;transform:translate(-50%,130%);
+  z-index:50;width:min(680px,calc(100vw - 32px));
+  padding:12px 16px;border-radius:16px;
+  background:var(--surface-solid);border:1px solid var(--solar);
+  box-shadow:0 18px 50px rgba(0,0,0,.55);
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  transition:transform .22s cubic-bezier(.2,.8,.2,1);
+}
+.savebar.show{transform:translate(-50%,0)}
+.savebar-text{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:580}
+.savebar-dot{width:9px;height:9px;border-radius:50%;background:var(--solar);box-shadow:0 0 10px var(--solar)}
+
+/* Toast */
+.toast-wrap{
+  position:fixed;top:72px;right:20px;z-index:60;
+  display:flex;flex-direction:column;gap:8px;max-width:380px;
+}
+.toast{
+  padding:12px 15px;border-radius:12px;font-size:13px;line-height:1.45;
+  background:var(--surface-solid);border:1px solid var(--line-strong);
+  box-shadow:0 14px 36px rgba(0,0,0,.4);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  animation:fadeUp .18s ease;
+}
+.toast.ok{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.toast.err{border-color:color-mix(in srgb,var(--danger) 55%,transparent);color:var(--danger)}
+
+.code-box{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 14px;border-radius:11px;background:var(--bg);border:1px solid var(--line-strong);
+  font-size:12.5px;overflow-x:auto;
+}
+.muted{color:var(--muted)}
+.divider{height:1px;background:var(--line);margin:14px 0}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity=".35"/>
+          <path d="M12 3a9 9 0 0 1 8.4 12.2" stroke="var(--solar)" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M20.4 15.2A9 9 0 0 1 5.6 18.3" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="2.2" fill="var(--ink)"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Daylog 控制台</div>
+        <div class="brand-sub">v__DAYLOG_VERSION__ · 本机可视化配置</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span id="daemon-pill" class="pill stopped"><span class="dot"></span><span id="daemon-pill-text">读取中…</span></span>
+      <a class="btn btn-sm" href="/report" target="_blank" rel="noopener">查看今日报告 ↗</a>
+      <button id="theme-btn" class="btn btn-sm" type="button" title="切换深浅主题">暖纸浅色</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside>
+    <nav class="nav" aria-label="配置导航">
+      <button class="nav-item active" data-sec="overview" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        概览与状态
+      </button>
+      <button class="nav-item" data-sec="ai" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+        AI 与模型
+      </button>
+      <button class="nav-item" data-sec="privacy" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.8-3.1 7.9-7 9-3.9-1.1-7-4.2-7-9V6l7-3z"/></svg>
+        隐私与安全
+      </button>
+      <button class="nav-item" data-sec="capture" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+        采集与省电
+      </button>
+      <button class="nav-item" data-sec="notion" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 16V8l6 8V8"/></svg>
+        Notion 同步
+      </button>
+    </nav>
+    <div class="nav-meta">
+      <strong>数据目录</strong>
+      <span id="data-dir-text" class="mono">~/.daylog</span>
+    </div>
+  </aside>
+
+  <main>
+    <!-- 1. Overview -->
+    <section id="sec-overview" class="section active">
+      <div class="sec-head">
+        <h1>概览与运行状态</h1>
+        <p>一眼看清你的数据去向、隐私保护强度与后台记录状态。</p>
+      </div>
+
+      <div id="posture-card" class="posture">
+        <div class="posture-top">
+          <div>
+            <span id="posture-badge" class="posture-badge">检测中</span>
+            <h2 id="posture-title">正在读取当前配置…</h2>
+            <p id="posture-desc" class="posture-desc"></p>
+          </div>
+          <button class="btn btn-sm" type="button" data-jump="ai">切换模型方案 →</button>
+        </div>
+        <div id="posture-tags" class="posture-tags"></div>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">后台状态</div>
+          <div id="stat-state" class="stat-val">—</div>
+          <div id="stat-state-sub" class="stat-sub"></div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">今日工作估时</div>
+          <div id="stat-today" class="stat-val">—</div>
+          <div id="stat-today-sub" class="stat-sub">自动从已整理记录汇总</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">待整理队列</div>
+          <div id="stat-pending" class="stat-val">—</div>
+          <div id="stat-pending-sub" class="stat-sub"></div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">本地占用</div>
+          <div id="stat-storage" class="stat-val">—</div>
+          <div id="stat-storage-sub" class="stat-sub">原始截图缓存</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <div>
+            <h2>快捷控制</h2>
+            <p>控制后台录制状态，或一键擦除最近一段时间的敏感记录。</p>
+          </div>
+        </div>
+        <div class="action-row">
+          <button id="act-start" class="btn btn-primary" type="button">开始记录</button>
+          <button id="act-pause" class="btn" type="button">暂停 30 分钟</button>
+          <button id="act-resume" class="btn btn-solar" type="button">恢复记录</button>
+          <button id="act-restart" class="btn" type="button">重启后台</button>
+          <button id="act-stop" class="btn btn-danger" type="button">停止记录</button>
+          <button id="act-forget-15" class="btn btn-danger" type="button">擦除最近 15 分钟</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. AI & Models -->
+    <section id="sec-ai" class="section">
+      <div class="sec-head">
+        <h1>AI 与视觉模型</h1>
+        <p>选择由谁来帮你把截图整理成日记。追求极致隐私可选 Ollama / LM Studio，截图 100% 不出本机。</p>
+      </div>
+
+      <div class="choice-grid">
+        <button class="choice" data-aimode="agent" type="button">
+          <div class="choice-head">
+            <span class="choice-name">本机 Agent（默认）</span>
+            <span class="choice-badge">免配 API</span>
+          </div>
+          <p class="choice-desc">自动调用本机已安装的 Claude Code / Codex / Hermes，按优先级依次尝试。</p>
+        </button>
+
+        <button class="choice" data-aimode="ollama" type="button">
+          <div class="choice-head">
+            <span class="choice-name">Ollama 本地视觉模型</span>
+            <span class="choice-badge local">100% 离线隐私</span>
+          </div>
+          <p class="choice-desc">直连本机 127.0.0.1:11434，截图绝不上传云端。推荐 qwen2.5vl:7b。</p>
+        </button>
+
+        <button class="choice" data-aimode="lmstudio" type="button">
+          <div class="choice-head">
+            <span class="choice-name">LM Studio 本地模型</span>
+            <span class="choice-badge local">100% 离线隐私</span>
+          </div>
+          <p class="choice-desc">直连本机 127.0.0.1:1234，配合本地 VLM 零成本、零外泄分析。</p>
+        </button>
+
+        <button class="choice" data-aimode="api" type="button">
+          <div class="choice-head">
+            <span class="choice-name">自定义兼容 API</span>
+            <span class="choice-badge">OpenAI 协议</span>
+          </div>
+          <p class="choice-desc">接入任意支持图片输入的 Chat Completions 接口，支持备用模型与密钥托管。</p>
+        </button>
+      </div>
+
+      <!-- Agent panel -->
+      <div id="panel-agent" class="card hidden">
+        <div class="card-title">
+          <div>
+            <h2>本机 Agent 优先级与参数</h2>
+            <p>已检测到本机环境状态；可调整尝试顺序，或设置单次分析超时。</p>
+          </div>
+        </div>
+        <div id="agent-list" class="agent-list"></div>
+        <div class="divider"></div>
+        <div class="form-grid">
+          <div class="field">
+            <label>推理强度（Effort）</label>
+            <div id="effort-seg" class="seg">
+              <button type="button" data-effort="low">Low（快）</button>
+              <button type="button" data-effort="medium">Medium</button>
+              <button type="button" data-effort="high">High</button>
+              <button type="button" data-effort="inherit">跟随默认</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="agent-timeout">单次调用超时（秒，10–600）</label>
+            <input id="agent-timeout" class="input" type="number" min="10" max="600" step="10">
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="switch-row">
+          <div>
+            <div class="switch-title">Agent 全部失败后回退到自定义 API</div>
+            <div class="switch-desc">开启后会在本机 Agent 均不可用时，改用下方配置的 API 接口。</div>
+          </div>
+          <label class="switch"><input id="ai-fallback-toggle" type="checkbox"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <!-- Ollama panel -->
+      <div id="panel-ollama" class="card hidden">
+        <div class="card-title">
+          <div>
+            <h2>Ollama 本地视觉模型</h2>
+            <p>默认连接 <code class="mono">http://127.0.0.1:11434/v1/chat/completions</code>，无需 API Key。</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ollama-model">模型名称</label>
+          <input id="ollama-model" class="input mono" type="text" placeholder="例如 qwen2.5vl:7b">
+          <div class="quick-chips">
+            <button class="quick-chip" type="button" data-pick-ollama="qwen2.5vl:7b">qwen2.5vl:7b</button>
+            <button class="quick-chip" type="button" data-pick-ollama="qwen2.5vl:3b">qwen2.5vl:3b</button>
+            <button class="quick-chip" type="button" data-pick-ollama="gemma3:12b">gemma3:12b</button>
+            <button class="quick-chip" type="button" data-pick-ollama="llama3.2-vision:11b">llama3.2-vision:11b</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LM Studio panel -->
+      <div id="panel-lmstudio" class="card hidden">
+        <div class="card-title">
+          <div>
+            <h2>LM Studio 本地视觉模型</h2>
+            <p>默认连接 <code class="mono">http://127.0.0.1:1234/v1/chat/completions</code>，请先在 LM Studio 启动 Local Server。</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="lmstudio-model">已加载的模型 ID</label>
+          <input id="lmstudio-model" class="input mono" type="text" placeholder="例如 qwen2.5-vl-7b-instruct">
+        </div>
+      </div>
+
+      <!-- Custom API panel -->
+      <div id="panel-api" class="card hidden">
+        <div class="card-title">
+          <div>
+            <h2>自定义 OpenAI-Compatible API</h2>
+            <p>远程接口需使用 HTTPS；本机回环地址允许 HTTP。页面绝不回显已保存的明文密钥。</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field full">
+            <label for="api-endpoint">Chat Completions 完整地址（Endpoint）</label>
+            <input id="api-endpoint" class="input mono" type="url" placeholder="https://api.openai.com/v1/chat/completions">
+          </div>
+          <div class="field">
+            <label for="api-model">主视觉模型</label>
+            <input id="api-model" class="input mono" type="text" placeholder="例如 gpt-4.1-mini">
+          </div>
+          <div class="field">
+            <label for="api-max-req">每日最大请求次数（1–1024）</label>
+            <input id="api-max-req" class="input" type="number" min="1" max="1024">
+          </div>
+          <div class="field full">
+            <label>备用模型（主模型失败时依次尝试，最多 4 个）</label>
+            <div id="fallback-chips" class="chips-box"></div>
+            <div class="chip-add">
+              <input id="fallback-input" class="input mono" type="text" placeholder="输入备用模型名称后回车添加">
+              <button id="fallback-add" class="btn" type="button">添加</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="field">
+          <label>API Key 管理（当前状态：<span id="key-status-label" class="mono"></span>）</label>
+          <div id="key-action-seg" class="seg">
+            <button type="button" data-kact="keep" class="active">保持当前密钥</button>
+            <button type="button" data-kact="set_plain">写入 config.json</button>
+            <button type="button" data-kact="set_env">改用环境变量</button>
+            <button id="kact-keychain-btn" type="button" data-kact="set_keychain">存入系统钥匙串</button>
+            <button type="button" data-kact="clear">清除明文密钥</button>
+          </div>
+        </div>
+        <div id="key-input-wrap" class="field hidden" style="margin-top:12px">
+          <label for="api-key-input">新的 API Key（保存后立即清空输入框）</label>
+          <input id="api-key-input" class="input mono" type="password" autocomplete="off" placeholder="sk-...">
+        </div>
+        <div id="key-env-wrap" class="field hidden" style="margin-top:12px">
+          <label for="api-key-env">环境变量名</label>
+          <input id="api-key-env" class="input mono" type="text" placeholder="DAYLOG_API_KEY">
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Privacy & Safety -->
+    <section id="sec-privacy" class="section">
+      <div class="sec-head">
+        <h1>隐私与安全防护</h1>
+        <p>在截屏前自动避开密码管理器和无痕窗口，分析完成后可立即销毁本地原图。</p>
+      </div>
+
+      <div class="card">
+        <div class="switch-row">
+          <div>
+            <div class="switch-title">分析完即焚（Delete After Analysis）</div>
+            <div class="switch-desc">每批截图整理完成后立即删除本地原始 JPEG 文件，只保留文字日记，彻底降低硬盘留存风险。</div>
+          </div>
+          <label class="switch"><input id="delete-after-analysis" type="checkbox"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <div>
+            <h2>不截屏的应用黑名单</h2>
+            <p>当以下应用处于前台时跳过截屏（macOS 支持 Bundle ID，Windows 支持进程名）。</p>
+          </div>
+          <div class="action-row">
+            <button id="reset-apps" class="btn btn-sm" type="button">恢复默认名单</button>
+            <button id="clear-apps" class="btn btn-sm btn-ghost" type="button">清空</button>
+          </div>
+        </div>
+        <div id="apps-chips" class="chips-box"></div>
+        <div class="chip-add">
+          <input id="apps-input" class="input mono" type="text" placeholder="例如 com.1password.1password 或 keepass.exe，回车添加">
+          <button id="apps-add" class="btn" type="button">添加</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <div>
+            <h2>不截屏的窗口标题关键词</h2>
+            <p>只要前台窗口标题包含任一关键词（不区分大小写），立即跳过截屏，防止浏览器无痕页或密码页被拍下。</p>
+          </div>
+          <div class="action-row">
+            <button id="reset-titles" class="btn btn-sm" type="button">恢复默认词表</button>
+            <button id="clear-titles" class="btn btn-sm btn-ghost" type="button">清空</button>
+          </div>
+        </div>
+        <div id="titles-chips" class="chips-box"></div>
+        <div class="chip-add">
+          <input id="titles-input" class="input" type="text" placeholder="例如 无痕、银行、工资单，回车添加">
+          <button id="titles-add" class="btn" type="button">添加</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <div>
+            <h2>紧急擦除最近记录（Forget）</h2>
+            <p>刚刚不小心打开了敏感内容？一键清理最近 N 分钟的截图、草稿、待整理批次、日记与对应诊断日志。</p>
+          </div>
+        </div>
+        <div class="action-row">
+          <button class="btn btn-danger" type="button" data-forget="15">清理最近 15 分钟</button>
+          <button class="btn btn-danger" type="button" data-forget="30">清理最近 30 分钟</button>
+          <button class="btn btn-danger" type="button" data-forget="60">清理最近 60 分钟</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Capture & Power -->
+    <section id="sec-capture" class="section">
+      <div class="sec-head">
+        <h1>采集节奏与省电策略</h1>
+        <p>一键切换预设档位，或按你的工作习惯调整无输入判定与电池策略。</p>
+      </div>
+
+      <div class="choice-grid three">
+        <button class="choice" data-profile="balanced" type="button">
+          <div class="choice-head">
+            <span class="choice-name">均衡模式</span>
+            <span class="choice-badge local">推荐</span>
+          </div>
+          <p class="choice-desc">30 秒检测 · 90 秒最小保存 · 15 分钟成段。兼顾准确度与续航。</p>
+        </button>
+        <button class="choice" data-profile="battery" type="button">
+          <div class="choice-head">
+            <span class="choice-name">省电模式</span>
+            <span class="choice-badge">长续航</span>
+          </div>
+          <p class="choice-desc">120 秒最小保存 · 30 分钟成段 · 降低每日请求与磁盘写入。</p>
+        </button>
+        <button class="choice" data-profile="detailed" type="button">
+          <div class="choice-head">
+            <span class="choice-name">精细模式</span>
+            <span class="choice-badge">高频</span>
+          </div>
+          <p class="choice-desc">30 秒最小保存 · 10 分钟成段 · 适合高频切换任务的精细复盘。</p>
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="form-grid">
+          <div class="field">
+            <label for="idle-minutes">无输入离开判定（分钟，0 表示关闭）</label>
+            <input id="idle-minutes" class="input" type="number" min="0" max="1440">
+            <span class="hint">连续无键鼠操作满此时长后按离开处理，不计入电脑工作时长。</span>
+          </div>
+          <div class="field">
+            <label for="pause-below">低电量自动暂停阈值（%，5–50）</label>
+            <input id="pause-below" class="input" type="number" min="5" max="50">
+            <span class="hint">未插电且电量低于此百分比时自动暂停采集，充电后自动恢复。</span>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="switch-row">
+          <div>
+            <div class="switch-title">电池供电时也自动调用模型分析</div>
+            <div class="switch-desc">关闭时仅在插电后自动整理队列，外出使用笔记本更省电。</div>
+          </div>
+          <label class="switch"><input id="analyze-on-battery" type="checkbox"><span class="slider"></span></label>
+        </div>
+        <div class="switch-row">
+          <div>
+            <div class="switch-title">持续分析失败时发送系统通知</div>
+            <div class="switch-desc">关闭后不会弹出桌面提醒，仍可在状态页与报告中查看。</div>
+          </div>
+          <label class="switch"><input id="failure-notifications" type="checkbox"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <details class="adv">
+        <summary>
+          <span>高级微调参数（采样间隔、清晰度与保留天数）</span>
+          <span class="muted">展开 ▾</span>
+        </summary>
+        <div class="adv-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="adv-interval">采样检测间隔（秒，10–600）</label>
+              <input id="adv-interval" class="input" type="number" min="10" max="600">
+            </div>
+            <div class="field">
+              <label for="adv-minsave">最小保存间隔（秒）</label>
+              <input id="adv-minsave" class="input" type="number" min="10" max="600">
+            </div>
+            <div class="field">
+              <label for="adv-batch">批次成段时长（秒，300–3600）</label>
+              <input id="adv-batch" class="input" type="number" min="300" max="3600" step="60">
+            </div>
+            <div class="field">
+              <label for="adv-height">截图高度（px，360–1080）</label>
+              <input id="adv-height" class="input" type="number" min="360" max="1080" step="60">
+            </div>
+            <div class="field">
+              <label for="adv-quality">JPEG 质量（30–90）</label>
+              <input id="adv-quality" class="input" type="number" min="30" max="90">
+            </div>
+            <div class="field">
+              <label for="adv-raw-days">原始截图保留天数（1–30）</label>
+              <input id="adv-raw-days" class="input" type="number" min="1" max="30">
+            </div>
+            <div class="field">
+              <label for="adv-report-days">日记保留天数（7–3650）</label>
+              <input id="adv-report-days" class="input" type="number" min="7" max="3650">
+            </div>
+            <div class="field">
+              <label for="adv-storage-mb">原始截图空间上限（MiB，≥8）</label>
+              <input id="adv-storage-mb" class="input" type="number" min="8" max="4096">
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. Notion Sync -->
+    <section id="sec-notion" class="section">
+      <div class="sec-head">
+        <h1>Notion 自动同步</h1>
+        <p>每天一页自动汇总活动记录，支持多设备按时间交叉合并，绝不上传截图。</p>
+      </div>
+
+      <div id="notion-configured" class="card hidden">
+        <div class="card-title">
+          <div>
+            <h2>已连接 Notion 数据库</h2>
+            <p id="notion-meta" class="mono"></p>
+          </div>
+          <span id="notion-badge" class="pill running"><span class="dot"></span><span>已启用</span></span>
+        </div>
+        <div class="form-grid">
+          <div class="field full">
+            <label for="notion-device">本机设备名称（多设备合并到同一页时用于区分来源）</label>
+            <input id="notion-device" class="input" type="text" placeholder="例如 MacBook Pro">
+          </div>
+          <div class="field full">
+            <label>白天定时覆盖同步时间点（留空则仅每日 00:00 同步前一天）</label>
+            <div id="notion-times-chips" class="chips-box"></div>
+            <div class="chip-add">
+              <input id="notion-time-input" class="input mono" type="text" placeholder="HH:MM，例如 12:00、18:00、22:00">
+              <button id="notion-time-add" class="btn" type="button">添加时间点</button>
+            </div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="action-row">
+          <button id="notion-save-btn" class="btn btn-primary" type="button">保存 Notion 设置</button>
+        </div>
+      </div>
+
+      <div id="notion-unconfigured" class="card">
+        <div class="card-title">
+          <div>
+            <h2>尚未连接 Notion</h2>
+            <p>首次接入需要在终端输入一次性 Notion Integration Token（加密保存于本机），完成后即可在此可视化调整同步计划。</p>
+          </div>
+        </div>
+        <div class="code-box">
+          <code class="mono">daylog notion setup --page "https://www.notion.so/你的页面链接"</code>
+          <button id="copy-notion-cmd" class="btn btn-sm" type="button">复制命令</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Floating Save Bar -->
+<div id="savebar" class="savebar" role="region" aria-live="polite">
+  <div class="savebar-text">
+    <span class="savebar-dot"></span>
+    <span>你有未保存的配置更改</span>
+  </div>
+  <div class="action-row">
+    <button id="discard-btn" class="btn btn-sm" type="button">放弃修改</button>
+    <button id="save-btn" class="btn btn-primary btn-sm" type="button">保存配置</button>
+  </div>
+</div>
+
+<div id="toasts" class="toast-wrap" aria-live="polite"></div>
+
+<script>
+(function(){
+  const CSRF = document.querySelector('meta[name="daylog-csrf"]').content;
+  const $ = id => document.getElementById(id);
+
+  let serverState = null;
+  let draft = null;
+  let aiMode = 'agent';
+  let keyAction = 'keep';
+  let notionTimesDraft = [];
+  let dirty = false;
+
+  // Theme sync with report.html
+  function applyTheme(t, persist){
+    const next = t === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    $('theme-btn').textContent = next === 'dark' ? '暖纸浅色' : '曜石深色';
+    if(persist){ try{ localStorage.setItem('daylog-theme', next); }catch(_){} }
+  }
+  try{ applyTheme(localStorage.getItem('daylog-theme') || 'dark', false); }catch(_){ applyTheme('dark', false); }
+  $('theme-btn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+  });
+
+  // Navigation
+  function showSection(name){
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.sec === name));
+    document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 'sec-' + name));
+  }
+  document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => showSection(b.dataset.sec)));
+  document.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => showSection(b.dataset.jump)));
+
+  // Toast notifications
+  function toast(msg, kind, actionLabel, onAction){
+    const el = document.createElement('div');
+    el.className = 'toast ' + (kind || 'ok');
+    const span = document.createElement('span');
+    span.textContent = msg;
+    el.appendChild(span);
+    if(actionLabel && onAction){
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm btn-primary';
+      btn.textContent = actionLabel;
+      btn.onclick = () => { el.remove(); onAction(); };
+      el.appendChild(btn);
+    }
+    $('toasts').appendChild(el);
+    setTimeout(() => { if(el.parentNode) el.remove(); }, actionLabel ? 9000 : 4200);
+  }
+
+  async function apiGet(path){
+    const r = await fetch(path, { headers: { 'Accept': 'application/json' } });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    return data;
+  }
+  async function apiPost(path, body){
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Daylog-Token': CSRF },
+      body: JSON.stringify(body)
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    return data;
+  }
+
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+  function detectAIMode(cfg, defs){
+    if(cfg.ai && cfg.ai.enabled && !cfg.ai.fallback_after_agents){
+      const ep = (cfg.ai.endpoint || '').trim();
+      if(ep === defs.ollama_endpoint || ep.includes(':11434/')) return 'ollama';
+      if(ep === defs.lmstudio_endpoint || ep.includes(':1234/')) return 'lmstudio';
+      return 'api';
+    }
+    return 'agent';
+  }
+
+  function setDirty(v){
+    dirty = v;
+    $('savebar').classList.toggle('show', dirty);
+  }
+
+  function fmtDur(sec){
+    if(!sec || sec <= 0) return '0 分';
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    if(h > 0) return h + ' 小时 ' + m + ' 分';
+    return m + ' 分';
+  }
+  function fmtBytes(b){
+    if(!b || b <= 0) return '0 MB';
+    const mb = b / (1024 * 1024);
+    return mb >= 100 ? Math.round(mb) + ' MB' : mb.toFixed(1) + ' MB';
+  }
+
+  function renderAll(){
+    if(!serverState || !draft) return;
+    $('data-dir-text').textContent = serverState.data_dir;
+    $('kact-keychain-btn').classList.toggle('hidden', !serverState.keychain_supported);
+
+    renderOverview();
+    renderAI();
+    renderPrivacy();
+    renderCapture();
+    renderNotion();
+  }
+
+  function renderOverview(){
+    const st = serverState.status;
+    const pr = serverState.privacy;
+
+    const pill = $('daemon-pill');
+    pill.className = 'pill ' + st.state;
+    const stateLabels = { running: '后台运行中', paused: '已暂停', stopped: '未运行' };
+    $('daemon-pill-text').textContent = stateLabels[st.state] || st.state;
+
+    const pc = $('posture-card');
+    pc.classList.toggle('cloud', !pr.local_only);
+    $('posture-badge').textContent = pr.local_only ? '100% 本地隐私模式' : '混合 / 云端分析模式';
+    $('posture-title').textContent = pr.destination;
+    $('posture-desc').textContent = pr.local_only
+      ? '你的原始截图仅保留在本机，分析过程不会向任何外部服务器上传画面。'
+      : '整理批次时会向所选模型或 Agent 发送压缩截图；可随时在「AI 与模型」一键切至 Ollama 本地模型。';
+
+    const tags = $('posture-tags');
+    tags.innerHTML = '';
+    const items = [
+      pr.delete_after_analysis ? '原图：分析完即焚' : ('原图保留 ' + pr.raw_retention_days + ' 天'),
+      '已屏蔽 ' + pr.blocked_apps + ' 个敏感应用',
+      '已屏蔽 ' + pr.blocked_title_keywords + ' 个敏感标题词'
+    ];
+    items.forEach(t => {
+      const el = document.createElement('span');
+      el.className = 'tag';
+      el.textContent = t;
+      tags.appendChild(el);
+    });
+
+    $('stat-state').textContent = stateLabels[st.state] || st.state;
+    $('stat-state-sub').textContent = st.running ? (st.pid ? 'PID ' + st.pid : '服务就绪') : '点击下方即可开始记录';
+    const workSec = (st.today_work_time && st.today_work_time.available) ? st.today_work_time.seconds : st.today_estimated_seconds;
+    $('stat-today').textContent = fmtDur(workSec);
+    $('stat-pending').textContent = st.pending + ' 段';
+    $('stat-pending-sub').textContent = st.failed_batches > 0 ? (st.failed_batches + ' 段曾失败，将自动重试') : '队列健康';
+    $('stat-storage').textContent = fmtBytes(st.storage_bytes);
+
+    $('act-start').classList.toggle('hidden', st.running);
+    $('act-pause').classList.toggle('hidden', !st.running || st.paused);
+    $('act-resume').classList.toggle('hidden', !st.running || !st.paused);
+    $('act-restart').classList.toggle('hidden', !st.running);
+    $('act-stop').classList.toggle('hidden', !st.running);
+  }
+
+  function renderAI(){
+    document.querySelectorAll('[data-aimode]').forEach(b => b.classList.toggle('selected', b.dataset.aimode === aiMode));
+    $('panel-agent').classList.toggle('hidden', aiMode !== 'agent');
+    $('panel-ollama').classList.toggle('hidden', aiMode !== 'ollama');
+    $('panel-lmstudio').classList.toggle('hidden', aiMode !== 'lmstudio');
+    const showAPI = aiMode === 'api' || (aiMode === 'agent' && draft.ai.fallback_after_agents);
+    $('panel-api').classList.toggle('hidden', !showAPI);
+
+    // Agent list
+    const installedMap = {};
+    (serverState.agents || []).forEach(a => { installedMap[a.name] = a.installed; });
+    const order = (draft.agent.order && draft.agent.order.length) ? draft.agent.order : ['claude', 'codex', 'hermes'];
+    const list = $('agent-list');
+    list.innerHTML = '';
+    order.forEach((name, idx) => {
+      const row = document.createElement('div');
+      row.className = 'agent-row';
+      const installed = !!installedMap[name];
+      row.innerHTML = `
+        <div class="agent-left">
+          <span class="agent-rank">${idx + 1}</span>
+          <span class="agent-name mono">${name}</span>
+          <span class="agent-status ${installed ? 'ok' : 'no'}">${installed ? '已安装' : '未检测到'}</span>
+        </div>
+        <div class="agent-actions">
+          <button class="btn btn-sm btn-ghost" type="button" data-move="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-move="1" ${idx === order.length - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+      `;
+      row.querySelectorAll('[data-move]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const delta = Number(btn.dataset.move);
+          const next = order.slice();
+          const tmp = next[idx];
+          next[idx] = next[idx + delta];
+          next[idx + delta] = tmp;
+          draft.agent.order = next;
+          setDirty(true);
+          renderAI();
+        });
+      });
+      list.appendChild(row);
+    });
+
+    const eff = draft.agent.effort || 'low';
+    $('effort-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.effort === eff));
+    $('agent-timeout').value = draft.agent.timeout_seconds || 180;
+    $('ai-fallback-toggle').checked = !!draft.ai.fallback_after_agents;
+
+    $('ollama-model').value = aiMode === 'ollama' ? (draft.ai.model || 'qwen2.5vl:7b') : '';
+    $('lmstudio-model').value = aiMode === 'lmstudio' ? (draft.ai.model || '') : '';
+
+    $('api-endpoint').value = draft.ai.endpoint || '';
+    $('api-model').value = draft.ai.model || '';
+    $('api-max-req').value = draft.ai.max_requests_per_day || 192;
+    renderChips('fallback-chips', draft.ai.fallback_models || [], idx => {
+      draft.ai.fallback_models.splice(idx, 1);
+      setDirty(true);
+      renderAI();
+    });
+
+    const srcLabels = { config: '已保存于 config.json', env: '来自环境变量 ' + (draft.ai.key_env || ''), keychain: '已保存于系统钥匙串', none: '未配置' };
+    $('key-status-label').textContent = srcLabels[serverState.config.api_key_source] || '未配置';
+    $('key-action-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.kact === keyAction));
+    $('key-input-wrap').classList.toggle('hidden', keyAction !== 'set_plain' && keyAction !== 'set_keychain');
+    $('key-env-wrap').classList.toggle('hidden', keyAction !== 'set_env');
+    $('api-key-env').value = draft.ai.key_env || 'DAYLOG_API_KEY';
+  }
+
+  function renderChips(containerId, arr, onRemove){
+    const box = $(containerId);
+    box.innerHTML = '';
+    if(!arr || !arr.length){
+      const empty = document.createElement('span');
+      empty.className = 'muted';
+      empty.style.fontSize = '12.5px';
+      empty.textContent = '暂无条目';
+      box.appendChild(empty);
+      return;
+    }
+    arr.forEach((val, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      const txt = document.createElement('span');
+      txt.textContent = val;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.setAttribute('aria-label', '移除 ' + val);
+      rm.addEventListener('click', () => onRemove(idx));
+      chip.appendChild(txt);
+      chip.appendChild(rm);
+      box.appendChild(chip);
+    });
+  }
+
+  function renderPrivacy(){
+    $('delete-after-analysis').checked = !!draft.delete_after_analysis;
+    renderChips('apps-chips', draft.blocked_apps || [], idx => {
+      draft.blocked_apps.splice(idx, 1);
+      setDirty(true);
+      renderPrivacy();
+    });
+    renderChips('titles-chips', draft.blocked_title_keywords || [], idx => {
+      draft.blocked_title_keywords.splice(idx, 1);
+      setDirty(true);
+      renderPrivacy();
+    });
+  }
+
+  function detectDraftProfile(){
+    const presets = {
+      balanced: { i:30, m:90, b:900, t:4, x:8 },
+      battery:  { i:30, m:120, b:1800, t:3, x:6 },
+      detailed: { i:30, m:30, b:600, t:6, x:12 }
+    };
+    for(const [k, p] of Object.entries(presets)){
+      if(draft.interval_seconds === p.i && draft.min_save_seconds === p.m && draft.batch_seconds === p.b && draft.target_images_per_batch === p.t && draft.max_images_per_batch === p.x){
+        return k;
+      }
+    }
+    return 'custom';
+  }
+
+  function renderCapture(){
+    const prof = detectDraftProfile();
+    document.querySelectorAll('[data-profile]').forEach(b => b.classList.toggle('selected', b.dataset.profile === prof));
+    $('idle-minutes').value = Math.round((draft.idle_after_seconds || 0) / 60);
+    $('pause-below').value = draft.power.pause_below_percent || 20;
+    $('analyze-on-battery').checked = !!draft.power.analyze_on_battery;
+    $('failure-notifications').checked = !!draft.diagnostics.failure_notifications;
+
+    $('adv-interval').value = draft.interval_seconds;
+    $('adv-minsave').value = draft.min_save_seconds;
+    $('adv-batch').value = draft.batch_seconds;
+    $('adv-height').value = draft.height;
+    $('adv-quality').value = draft.jpeg_quality;
+    $('adv-raw-days').value = draft.raw_retention_days;
+    $('adv-report-days').value = draft.report_retention_days;
+    $('adv-storage-mb').value = Math.round((draft.max_storage_bytes || 268435456) / (1024 * 1024));
+  }
+
+  function renderNotion(){
+    const n = serverState.notion;
+    $('notion-configured').classList.toggle('hidden', !n.configured);
+    $('notion-unconfigured').classList.toggle('hidden', !!n.configured);
+    if(!n.configured) return;
+    $('notion-meta').textContent = '时区 ' + (n.timezone || '本地') + ' · 数据库 ' + (n.database_id || '—');
+    $('notion-badge').className = 'pill ' + (n.enabled ? 'running' : 'stopped');
+    $('notion-badge').lastElementChild.textContent = n.enabled ? '已启用' : '已停用';
+    $('notion-device').value = n.device || '';
+    renderChips('notion-times-chips', notionTimesDraft, idx => {
+      notionTimesDraft.splice(idx, 1);
+      renderNotion();
+    });
+  }
+
+  // Event bindings: AI mode switch
+  document.querySelectorAll('[data-aimode]').forEach(b => b.addEventListener('click', () => {
+    const m = b.dataset.aimode;
+    aiMode = m;
+    const defs = serverState.defaults;
+    if(m === 'agent'){
+      draft.agent.enabled = true;
+      draft.ai.enabled = !!draft.ai.fallback_after_agents;
+    } else if(m === 'ollama'){
+      draft.agent.enabled = false;
+      draft.ai.enabled = true;
+      draft.ai.fallback_after_agents = false;
+      draft.ai.endpoint = defs.ollama_endpoint;
+      if(!draft.ai.model || draft.ai.model.startsWith('gpt-') || draft.ai.model.startsWith('claude-')){
+        draft.ai.model = 'qwen2.5vl:7b';
+      }
+    } else if(m === 'lmstudio'){
+      draft.agent.enabled = false;
+      draft.ai.enabled = true;
+      draft.ai.fallback_after_agents = false;
+      draft.ai.endpoint = defs.lmstudio_endpoint;
+    } else if(m === 'api'){
+      draft.agent.enabled = false;
+      draft.ai.enabled = true;
+      draft.ai.fallback_after_agents = false;
+      if(draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint){
+        draft.ai.endpoint = '';
+      }
+    }
+    setDirty(true);
+    renderAI();
+  }));
+
+  $('effort-seg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    draft.agent.effort = b.dataset.effort;
+    setDirty(true);
+    renderAI();
+  }));
+  $('agent-timeout').addEventListener('input', e => { draft.agent.timeout_seconds = Number(e.target.value) || 180; setDirty(true); });
+  $('ai-fallback-toggle').addEventListener('change', e => {
+    draft.ai.fallback_after_agents = e.target.checked;
+    draft.ai.enabled = e.target.checked;
+    setDirty(true);
+    renderAI();
+  });
+
+  $('ollama-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+  document.querySelectorAll('[data-pick-ollama]').forEach(b => b.addEventListener('click', () => {
+    draft.ai.model = b.dataset.pickOllama;
+    $('ollama-model').value = draft.ai.model;
+    setDirty(true);
+  }));
+  $('lmstudio-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+
+  $('api-endpoint').addEventListener('input', e => { draft.ai.endpoint = e.target.value.trim(); setDirty(true); });
+  $('api-model').addEventListener('input', e => { draft.ai.model = e.target.value.trim(); setDirty(true); });
+  $('api-max-req').addEventListener('input', e => { draft.ai.max_requests_per_day = Number(e.target.value) || 192; setDirty(true); });
+
+  function addFallback(){
+    const v = $('fallback-input').value.trim();
+    if(!v) return;
+    draft.ai.fallback_models = draft.ai.fallback_models || [];
+    if(draft.ai.fallback_models.length >= 4){ toast('最多支持 4 个备用模型', 'err'); return; }
+    if(!draft.ai.fallback_models.includes(v)){ draft.ai.fallback_models.push(v); setDirty(true); }
+    $('fallback-input').value = '';
+    renderAI();
+  }
+  $('fallback-add').addEventListener('click', addFallback);
+  $('fallback-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addFallback(); } });
+
+  $('key-action-seg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    keyAction = b.dataset.kact;
+    setDirty(true);
+    renderAI();
+  }));
+  $('api-key-input').addEventListener('input', () => setDirty(true));
+  $('api-key-env').addEventListener('input', e => { draft.ai.key_env = e.target.value.trim(); setDirty(true); });
+
+  // Privacy bindings
+  $('delete-after-analysis').addEventListener('change', e => { draft.delete_after_analysis = e.target.checked; setDirty(true); });
+  function addToList(inputId, field){
+    const v = $(inputId).value.trim();
+    if(!v) return;
+    draft[field] = draft[field] || [];
+    if(!draft[field].some(x => x.toLowerCase() === v.toLowerCase())){
+      draft[field].push(v);
+      setDirty(true);
+    }
+    $(inputId).value = '';
+    renderPrivacy();
+  }
+  $('apps-add').addEventListener('click', () => addToList('apps-input', 'blocked_apps'));
+  $('apps-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addToList('apps-input', 'blocked_apps'); } });
+  $('reset-apps').addEventListener('click', () => { draft.blocked_apps = serverState.defaults.blocked_apps.slice(); setDirty(true); renderPrivacy(); });
+  $('clear-apps').addEventListener('click', () => { draft.blocked_apps = []; setDirty(true); renderPrivacy(); });
+
+  $('titles-add').addEventListener('click', () => addToList('titles-input', 'blocked_title_keywords'));
+  $('titles-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addToList('titles-input', 'blocked_title_keywords'); } });
+  $('reset-titles').addEventListener('click', () => { draft.blocked_title_keywords = serverState.defaults.blocked_title_keywords.slice(); setDirty(true); renderPrivacy(); });
+  $('clear-titles').addEventListener('click', () => { draft.blocked_title_keywords = []; setDirty(true); renderPrivacy(); });
+
+  // Capture & profile bindings
+  document.querySelectorAll('[data-profile]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.profile;
+    if(p === 'balanced'){
+      Object.assign(draft, { interval_seconds:30, min_save_seconds:90, heartbeat_seconds:300, batch_seconds:900, target_images_per_batch:4, max_images_per_batch:8, max_observation_gap_seconds:300, max_images_per_day:1536 });
+      draft.ai.max_requests_per_day = 192;
+      draft.power.battery_interval_seconds = 120;
+      draft.power.low_power_interval_seconds = 180;
+    } else if(p === 'battery'){
+      Object.assign(draft, { interval_seconds:30, min_save_seconds:120, heartbeat_seconds:300, batch_seconds:1800, target_images_per_batch:3, max_images_per_batch:6, max_observation_gap_seconds:300, max_images_per_day:768 });
+      draft.ai.max_requests_per_day = 96;
+      draft.power.battery_interval_seconds = 180;
+      draft.power.low_power_interval_seconds = 300;
+    } else if(p === 'detailed'){
+      Object.assign(draft, { interval_seconds:30, min_save_seconds:30, heartbeat_seconds:300, batch_seconds:600, target_images_per_batch:6, max_images_per_batch:12, max_observation_gap_seconds:300, max_images_per_day:2304 });
+      draft.ai.max_requests_per_day = 288;
+      draft.power.battery_interval_seconds = 120;
+      draft.power.low_power_interval_seconds = 180;
+    }
+    setDirty(true);
+    renderCapture();
+  }));
+
+  $('idle-minutes').addEventListener('input', e => { draft.idle_after_seconds = Math.max(0, Number(e.target.value) || 0) * 60; setDirty(true); });
+  $('pause-below').addEventListener('input', e => { draft.power.pause_below_percent = Number(e.target.value) || 20; setDirty(true); });
+  $('analyze-on-battery').addEventListener('change', e => { draft.power.analyze_on_battery = e.target.checked; setDirty(true); });
+  $('failure-notifications').addEventListener('change', e => { draft.diagnostics.failure_notifications = e.target.checked; setDirty(true); });
+
+  $('adv-interval').addEventListener('input', e => { draft.interval_seconds = Number(e.target.value) || 30; setDirty(true); });
+  $('adv-minsave').addEventListener('input', e => { draft.min_save_seconds = Number(e.target.value) || 90; setDirty(true); });
+  $('adv-batch').addEventListener('input', e => { draft.batch_seconds = Number(e.target.value) || 900; setDirty(true); });
+  $('adv-height').addEventListener('input', e => { draft.height = Number(e.target.value) || 720; setDirty(true); });
+  $('adv-quality').addEventListener('input', e => { draft.jpeg_quality = Number(e.target.value) || 60; setDirty(true); });
+  $('adv-raw-days').addEventListener('input', e => { draft.raw_retention_days = Number(e.target.value) || 3; setDirty(true); });
+  $('adv-report-days').addEventListener('input', e => { draft.report_retention_days = Number(e.target.value) || 90; setDirty(true); });
+  $('adv-storage-mb').addEventListener('input', e => { draft.max_storage_bytes = Math.max(8, Number(e.target.value) || 256) * 1024 * 1024; setDirty(true); });
+
+  // Notion bindings
+  function addNotionTime(){
+    const v = $('notion-time-input').value.trim();
+    if(!/^\d{2}:\d{2}$/.test(v)){ toast('时间格式须为 HH:MM，例如 18:00', 'err'); return; }
+    if(!notionTimesDraft.includes(v)){ notionTimesDraft.push(v); notionTimesDraft.sort(); }
+    $('notion-time-input').value = '';
+    renderNotion();
+  }
+  $('notion-time-add').addEventListener('click', addNotionTime);
+  $('notion-time-input').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addNotionTime(); } });
+  $('notion-save-btn').addEventListener('click', async () => {
+    try{
+      const res = await apiPost('/api/notion', { device: $('notion-device').value.trim(), sync_times: notionTimesDraft });
+      applyServerState(res.state, false);
+      toast(res.message || 'Notion 设置已保存', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+  });
+  $('copy-notion-cmd').addEventListener('click', () => {
+    navigator.clipboard && navigator.clipboard.writeText('daylog notion setup --page "https://www.notion.so/你的页面链接"');
+    toast('已复制终端命令', 'ok');
+  });
+
+  // Save & Discard config
+  $('discard-btn').addEventListener('click', () => {
+    applyServerState(serverState, true);
+    toast('已放弃未保存更改', 'ok');
+  });
+  $('save-btn').addEventListener('click', async () => {
+    const btn = $('save-btn');
+    btn.disabled = true;
+    try{
+      let apiKeyAction = keyAction === 'set_env' ? 'clear' : keyAction;
+      const payload = {
+        config: draft,
+        api_key_action: apiKeyAction,
+        api_key: $('api-key-input').value.trim()
+      };
+      const res = await apiPost('/api/config', payload);
+      $('api-key-input').value = '';
+      keyAction = 'keep';
+      applyServerState(res.state, true);
+      if(res.reloaded){
+        toast('配置已保存并实时生效（无需重启后台）', 'ok');
+      } else if(res.restart_needed){
+        toast('配置已保存！后台正在运行，重启后立即生效。', 'ok', '立即重启后台', () => runDaemon('restart'));
+      } else {
+        toast('配置已保存到 config.json', 'ok');
+      }
+    }catch(err){
+      toast(err.message, 'err');
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  // Daemon & Forget actions
+  async function runDaemon(action, extra){
+    try{
+      const res = await apiPost('/api/daemon', Object.assign({ action }, extra || {}));
+      applyServerState(res.state, !dirty);
+      toast(res.message || '操作已完成', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+  }
+  $('act-start').addEventListener('click', () => runDaemon('start'));
+  $('act-pause').addEventListener('click', () => runDaemon('pause', { minutes: 30 }));
+  $('act-resume').addEventListener('click', () => runDaemon('resume'));
+  $('act-restart').addEventListener('click', () => runDaemon('restart'));
+  $('act-stop').addEventListener('click', () => runDaemon('stop'));
+
+  async function runForget(minutes){
+    if(!confirm('确定要永久清理最近 ' + minutes + ' 分钟的本地截图、待整理批次与日记记录吗？此操作不可撤销。')) return;
+    try{
+      const res = await apiPost('/api/forget', { minutes });
+      if(res.state) applyServerState(res.state, !dirty);
+      toast(res.message, 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+  }
+  $('act-forget-15').addEventListener('click', () => runForget(15));
+  document.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => runForget(Number(b.dataset.forget))));
+
+  function applyServerState(st, resetDraft){
+    serverState = st;
+    if(resetDraft){
+      draft = clone(st.config);
+      delete draft.api_key_set;
+      delete draft.api_key_source;
+      aiMode = detectAIMode(draft, st.defaults);
+      keyAction = 'keep';
+      setDirty(false);
+    }
+    notionTimesDraft = (st.notion && st.notion.sync_times) ? st.notion.sync_times.slice() : [];
+    renderAll();
+  }
+
+  async function init(){
+    try{
+      const st = await apiGet('/api/state');
+      applyServerState(st, true);
+    }catch(err){
+      toast('读取配置失败：' + err.message, 'err');
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

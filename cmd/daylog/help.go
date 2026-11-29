@@ -7,11 +7,13 @@ var commandUsage = map[string]string{
 	"today":      "daylog today [today|yesterday] [--date YYYY-MM-DD] [--full | --limit N] [--explain] [--json]\n\n查看当天活动；默认最多 20 项，--full 查看全部。--explain 查看估时说明。",
 	"status":     "daylog status [--verbose] [--json]\n\n查看记录状态和下一步。--verbose 显示截图、进程和整理详情。",
 	"report":     reportHelp,
+	"web":        webHelp,
 	"config":     configHelp,
 	"pending":    "daylog pending [--limit N] [--json] [--prepare]\n\n文本默认最多显示 10 段；JSON 默认返回完整数组。显式 --limit 的 JSON 各项含 queue_total/queue_has_more。空数组表示队列为空。普通查询只预览上下文；手工读图前用 --prepare --json 冻结所选批次的关联候选。",
 	"analyze":    "daylog analyze [ID | --batch ID] [--retry] [--agent NAME] [--allow-battery] [--json]\n\n整理一段记录。先用 daylog pending 查看待整理内容；--retry 立即重试，不重置额度。",
 	"pause":      "daylog pause [--minutes 30] [--json]\n\n暂停 1–1440 分钟，到时自动恢复。提前恢复：daylog resume。",
 	"resume":     "daylog resume [--json]\n\n恢复记录，并确认后台已经恢复。",
+	"forget":     "daylog forget [--minutes 15] [--json]\n\n立即清理最近 1–1440 分钟（默认 15 分钟）的本地截图、草稿、待整理批次、日记和对应诊断日志；不影响此前历史。",
 	"start":      "daylog start [--login] [--json]\n\n开始记录，首次需授权录屏。--login 同时启用登录启动。",
 	"restart":    "daylog restart [--json]\n\n重启已运行的后台并确认新进程就绪；保留原暂停到期时间与登录自启设置。后台未运行时请用 start。",
 	"stop":       "daylog stop [--json]\n\n停止记录，保留日记和截图，并关闭登录启动。",
@@ -30,7 +32,7 @@ var commandUsage = map[string]string{
 }
 
 func subcommandHelp(name string) string {
-	if name == "config" || name == "report" {
+	if name == "config" || name == "report" || name == "web" {
 		return commandUsage[name]
 	}
 	base := strings.Fields(name)

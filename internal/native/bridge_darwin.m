@@ -28,6 +28,20 @@ static NSString *frontmost(void) {
     return @"";
 }
 
+static NSString *frontmostWindowTitle(void) {
+    NSArray *windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,kCGNullWindowID));
+    for(NSDictionary *window in windows) {
+        if([window[(__bridge NSString *)kCGWindowLayer] intValue]!=0) continue;
+        if([window[(__bridge NSString *)kCGWindowAlpha] doubleValue]<=0) continue;
+        CGRect bounds=CGRectZero;
+        if(!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds],&bounds) || bounds.size.width<=1 || bounds.size.height<=1) continue;
+        NSString *title=window[(__bridge NSString *)kCGWindowName];
+        if([title isKindOfClass:NSString.class] && title.length) return title;
+        return @"";
+    }
+    return @"";
+}
+
 char *dg_environment(void) {
     @autoreleasepool {
         BOOL battery=NO; int percent=-1;
@@ -48,6 +62,7 @@ char *dg_environment(void) {
         BOOL locked=[session[@"CGSSessionScreenIsLocked"] boolValue] || (session && ![session[(__bridge NSString *)kCGSessionOnConsoleKey] boolValue]);
         NSDictionary *env=@{
             @"app":frontmost(),
+            @"window_title":frontmostWindowTitle(),
             @"idle_seconds":@(CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState,kCGAnyInputEventType)),
             @"screen_off":(CGDisplayIsAsleep(CGMainDisplayID()) || CGMainDisplayID()==0)?@YES:@NO,
             @"locked":locked?@YES:@NO, @"on_battery":battery?@YES:@NO, @"battery_percent":@(percent),

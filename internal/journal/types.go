@@ -108,7 +108,8 @@ type TaskObservation struct {
 }
 
 type Status struct {
-	IdleAfterSeconds      int        `json:"idle_after_seconds"`
+	LastForget            *ForgetResult `json:"last_forget,omitempty"`
+	IdleAfterSeconds      int           `json:"idle_after_seconds"`
 	TodayWorkTime         WorkTime   `json:"today_work_time"`
 	TodayEstimatedSeconds int64      `json:"today_estimated_seconds"`
 	InterruptedBatches    int        `json:"interrupted_batches"`

@@ -80,6 +80,13 @@ func (s *Store) analyzeAPI(ctx context.Context, id string, c Config, key string,
 	if err != nil {
 		return err
 	}
+	if !IsLocalEndpoint(c.AI.Endpoint) {
+		for _, f := range b.Frames {
+			if MatchesBlockedApp(f.App, c.BlockedApps) {
+				return &preparationError{"blocked_by_privacy_policy"}
+			}
+		}
+	}
 	parts := []map[string]any{}
 	metadata := inputMetadata(b)
 	parts = append(parts, map[string]any{"type": "text", "text": string(metadata)})

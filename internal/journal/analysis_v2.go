@@ -192,13 +192,19 @@ func inputMetadata(b Batch) []byte {
 		}
 		frames = append(frames, frame)
 	}
+	sanitizedContext := make([]TaskContext, len(b.Context))
+	for i, c := range b.Context {
+		c.Title = redact(c.Title, nil)
+		c.Summary = redact(c.Summary, nil)
+		sanitizedContext[i] = c
+	}
 	data, _ := json.Marshal(struct {
 		BatchID string        `json:"batch_id"`
 		Start   time.Time     `json:"start"`
 		End     time.Time     `json:"end"`
 		Frames  []inputFrame  `json:"frames"`
 		Context []TaskContext `json:"context,omitempty"`
-	}{b.ID, b.Start, b.End, frames, b.Context})
+	}{b.ID, b.Start, b.End, frames, sanitizedContext})
 	return data
 }
 
@@ -416,7 +422,13 @@ func (s *Store) CommitAnalysis(id string, data []byte, source, model string) err
 		if err = WriteJSON(path, r); err != nil {
 			return err
 		}
-		return s.archiveBatch(id)
+		if err = s.archiveBatch(id); err != nil {
+			return err
+		}
+		if cfg, cfgErr := ReadConfig(s.Root); cfgErr == nil && cfg.DeleteAfterAnalysis {
+			s.deleteBatchFrames(b)
+		}
+		return nil
 	})
 }
 

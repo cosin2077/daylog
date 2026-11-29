@@ -9,6 +9,7 @@ var ErrBlocked = errors.New("application blocked by privacy policy")
 
 type Environment struct {
 	App            string  `json:"app"`
+	WindowTitle    string  `json:"window_title,omitempty"`
 	IdleSeconds    float64 `json:"idle_seconds"`
 	ScreenOff      bool    `json:"screen_off"`
 	Locked         bool    `json:"locked"`

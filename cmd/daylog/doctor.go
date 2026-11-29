@@ -96,7 +96,11 @@ func doctorModels(root string, c journal.Config) []modelStatus {
 		result = append(result, m)
 	}
 	if c.AI.Enabled {
-		m := modelStatus{Name: "API", State: "已配置，尚无整理结果"}
+		label := "API"
+		if journal.IsLocalEndpoint(c.AI.Endpoint) {
+			label = "本地模型（截图不出本机）"
+		}
+		m := modelStatus{Name: label, State: "已配置，尚无整理结果"}
 		if event, ok := latest["API"]; ok {
 			at := event.At
 			m.LastAt = &at

@@ -260,6 +260,11 @@ func (s *Store) analyzeAgent(ctx context.Context, id string, c Config, selected 
 	if !RetryReady(b, time.Now()) {
 		return ErrRetryCooling
 	}
+	for _, f := range b.Frames {
+		if MatchesBlockedApp(f.App, c.BlockedApps) {
+			return &preparationError{"blocked_by_privacy_policy"}
+		}
+	}
 	parent := filepath.Join(s.Root, "jobs")
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return &preparationError{"preparation_storage_failed"}

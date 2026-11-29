@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"daylog/internal/journal"
 	"daylog/internal/native"
@@ -21,13 +22,14 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.16.1"
+var version = "0.17.0"
 
 const help = `Daylog — 自动记录今天做了什么
 
   daylog start    开始记录（首次需授权录屏）
   daylog today    查看今天的日记
   daylog report   打开日／周／月可视化报告
+  daylog web      打开本地可视化配置控制台
   daylog status   查看运行状态和待整理记录
   daylog stop     停止记录
   daylog restart  重启后台，保留暂停和登录自启设置
@@ -52,12 +54,15 @@ daylog [--data 私有目录] <命令>
   restart                    重启已运行后台，保留暂停和登录自启设置
   pause [--minutes N]         暂停 1–1440 分钟，到时自动恢复
   resume                     恢复记录
+  forget [--minutes 15]      立即清理最近 N 分钟的截图、记录与诊断日志
   today [yesterday]           查看今天或昨天；--full 查看全部
   report [day|week|month]     打开日／周／月报告；--no-open 只生成，--no-images 不含截图
   status [--verbose]          查看状态；--verbose 显示详情
   pending [--limit N]         查看待整理记录，默认最多 10 段
   analyze [--batch ID]        整理一段记录；--retry 立即重试
   config [选项]              查看或修改配置
+  web [--addr 127.0.0.1:17420] [--no-open]
+                             打开本地可视化配置控制台
   update [--check]            安装更新；--check 只检查
   notion setup|status|sync    配置、查看或手动执行 Notion 同步
 
@@ -227,6 +232,8 @@ func executeCommand(args []string) error {
 		return notionCommand(ctx, s, args[1:])
 	case "report":
 		return reportCommand(ctx, s, args[1:])
+	case "web":
+		return webCommand(ctx, s, args[1:])
 	case "start":
 		f := flags("start")
 		login := f.Bool("login", false, "also start after login")
@@ -472,13 +479,35 @@ func executeCommand(args []string) error {
 			c.Agent.Enabled = false
 		}
 		platform.BackgroundPriority()
-		r := journal.Runner{Store: s, Config: c, Source: source, Key: func() string { return apiKey(c) }}
+		r := journal.Runner{Store: s, Config: c, Source: source}
+		r.Key = func() string { return apiKey(r.CurrentConfig()) }
 		if *fixture == "" {
 			r.Background = func(ctx context.Context) { notion.Run(ctx, s.Root, newIntegrationSecrets(s.Root)) }
 		}
 		return r.Run(ctx)
 	case "status":
 		return statusCommand(s, args[1:])
+	case "forget":
+		f := flags("forget")
+		asJSON := f.Bool("json", false, "JSON output")
+		minutes := f.Int("minutes", 15, "forget records from the last 1..1440 minutes")
+		if err = f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if *minutes < 1 || *minutes > 1440 {
+			return errors.New("清理时长须为 1–1440 分钟")
+		}
+		var res journal.ForgetResult
+		if status, ctrlErr := journal.SendControl(s.Root, journal.Control{Op: "forget", Minutes: *minutes}); ctrlErr == nil && status.LastForget != nil {
+			res = *status.LastForget
+		} else {
+			res, err = s.Forget(time.Now().UTC().Add(-time.Duration(*minutes) * time.Minute))
+			if err != nil {
+				return err
+			}
+		}
+		msg := fmt.Sprintf("已清理最近 %d 分钟的本地记录：删除截图 %d 张、待整理批次 %d 段（裁剪 %d 段）、日记 %d 份（裁剪 %d 份）、诊断日志 %d 条。", *minutes, res.DeletedFrames, res.DeletedBatches, res.TrimmedBatches, res.DeletedReports, res.TrimmedReports, res.ClearedLogs)
+		return result(*asJSON, res, msg)
 	case "resume", "pause":
 		f := flags(args[0])
 		asJSON := f.Bool("json", false, "JSON output")

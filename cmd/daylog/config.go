@@ -23,6 +23,16 @@ const configHelp = `Daylog — 配置
       选择均衡、省电或精细档；不改变模型和隐私设置
   daylog config --idle-minutes 20
       连续无键鼠输入满20分钟后按离开处理；0 表示不启用此判断
+  daylog config --delete-after-analysis=true
+      分析完成后立即删除本地原始截图（分析完即焚）
+  daylog config --blocked-apps default|应用1,应用2
+      设置不截屏的应用列表（default 恢复默认密码管理器黑名单，空字符串清空）
+  daylog config --blocked-titles default|词1,词2
+      设置不截屏的窗口标题关键词（default 恢复默认无痕/密码词表，空字符串清空）
+  daylog config --ollama qwen2.5vl:7b
+      一键接入本机 Ollama 视觉模型（100% 本地分析，截图不出本机）
+  daylog config --lmstudio MODEL
+      一键接入本机 LM Studio 视觉模型（100% 本地分析，截图不出本机）
   daylog config
       查看中文配置概览（隐藏密钥内容）
   daylog config --json
@@ -54,6 +64,11 @@ JSON 支持 ai.api_key 明文密钥；环境变量和钥匙串也可选。
 func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Writer, setSecret func(string) error) error {
 	f := flags("config")
 	notifications := f.Bool("notifications", true, "enable system notifications for persistent analysis failures")
+	deleteAfterAnalysis := f.Bool("delete-after-analysis", false, "immediately delete raw screenshots after a batch is analyzed")
+	blockedApps := f.String("blocked-apps", "", "comma-separated blocked apps, default, or empty to clear")
+	blockedTitles := f.String("blocked-titles", "", "comma-separated blocked window title keywords, default, or empty to clear")
+	ollamaModel := f.String("ollama", "", "use local Ollama vision model (screenshots never leave this machine)")
+	lmStudioModel := f.String("lmstudio", "", "use local LM Studio vision model (screenshots never leave this machine)")
 	profile := f.String("profile", "", "balanced, battery or detailed")
 	idleMinutes := f.Int("idle-minutes", 20, "minutes without input before away, 0 disables, 1..1440")
 	file := f.String("file", "", "complete JSON config file or stdin")
@@ -80,6 +95,13 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 	changed := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { changed[v.Name] = true })
 	customAPI := changed["endpoint"] || changed["model"]
+	localPreset := changed["ollama"] || changed["lmstudio"]
+	if changed["ollama"] && changed["lmstudio"] {
+		return errors.New("--ollama 和 --lmstudio 不能同时指定")
+	}
+	if localPreset && (changed["agent"] || customAPI || *apiFallback) {
+		return errors.New("本地模型预设不能与 --agent、--endpoint、--model 或 --api-fallback 同时使用")
+	}
 	if changed["agent"] && !*apiFallback && (customAPI || *keyStdin || changed["key-env"] || changed["api-key"]) {
 		return errors.New("请分别配置自定义 API 或选择本机 Agent，不要同时指定两者")
 	}
@@ -118,6 +140,37 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 	}
 	if changed["notifications"] {
 		c.Diagnostics.FailureNotifications = *notifications
+	}
+	if changed["delete-after-analysis"] {
+		c.DeleteAfterAnalysis = *deleteAfterAnalysis
+	}
+	if changed["blocked-apps"] {
+		c.BlockedApps = parsePrivacyList(*blockedApps, journal.DefaultBlockedApps())
+	}
+	if changed["blocked-titles"] {
+		c.BlockedTitleKeywords = parsePrivacyList(*blockedTitles, journal.DefaultBlockedTitleKeywords())
+	}
+	if changed["ollama"] {
+		modelName := strings.TrimSpace(*ollamaModel)
+		if modelName == "" {
+			return errors.New("--ollama 需要指定本地视觉模型名称，例如 qwen2.5vl:7b")
+		}
+		c.AI.Enabled = true
+		c.AI.Endpoint = journal.OllamaDefaultEndpoint
+		c.AI.Model = modelName
+		c.AI.FallbackAfterAgents = false
+		c.Agent.Enabled = false
+	}
+	if changed["lmstudio"] {
+		modelName := strings.TrimSpace(*lmStudioModel)
+		if modelName == "" {
+			return errors.New("--lmstudio 需要指定本地视觉模型名称")
+		}
+		c.AI.Enabled = true
+		c.AI.Endpoint = journal.LMStudioDefaultEndpoint
+		c.AI.Model = modelName
+		c.AI.FallbackAfterAgents = false
+		c.Agent.Enabled = false
 	}
 	if changed["idle-minutes"] {
 		if *idleMinutes < 0 || *idleMinutes > 1440 {
@@ -211,7 +264,7 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 		c.AI.APIKey = ""
 		c.AI.KeyEnv = ""
 	}
-	edited := changed["idle-minutes"] || changed["notifications"] || changed["agent-timeout"] || changed["api-fallback"] || changed["fallback-models"] || changed["profile"] || *file != "" || customAPI || changed["key-env"] || changed["agent"] || changed["api-key"] || *keyStdin
+	edited := changed["idle-minutes"] || changed["notifications"] || changed["delete-after-analysis"] || changed["blocked-apps"] || changed["blocked-titles"] || localPreset || changed["agent-timeout"] || changed["api-fallback"] || changed["fallback-models"] || changed["profile"] || *file != "" || customAPI || changed["key-env"] || changed["agent"] || changed["api-key"] || *keyStdin
 	if edited {
 		if err := journal.WriteJSON(filepath.Join(s.Root, "config.json"), c); err != nil {
 			return err
@@ -233,8 +286,31 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 	if *keyStdin {
 		fmt.Fprintln(stdout, "API Key 已保存到 macOS 钥匙串。")
 	}
-	if _, err := journal.SendControl(s.Root, journal.Control{Op: "status"}); err == nil {
+	if _, err := journal.SendControl(s.Root, journal.Control{Op: "reload"}); err == nil {
+		fmt.Fprintln(stdout, "已热重载配置并实时生效。")
+	} else if _, err := journal.SendControl(s.Root, journal.Control{Op: "status"}); err == nil {
 		fmt.Fprintln(stdout, "执行 daylog restart 应用配置；保留暂停与登录自启设置。")
 	}
 	return nil
+}
+
+func parsePrivacyList(raw string, defaults []string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return []string{}
+	}
+	if strings.EqualFold(trimmed, "default") {
+		return append([]string{}, defaults...)
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, item := range strings.Split(trimmed, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" || seen[strings.ToLower(item)] {
+			continue
+		}
+		seen[strings.ToLower(item)] = true
+		out = append(out, item)
+	}
+	return out
 }

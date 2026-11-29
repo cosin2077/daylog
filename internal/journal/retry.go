@@ -156,6 +156,8 @@ func FailureReason(reason string) string {
 		return "模型等待超时"
 	case strings.Contains(reason, "canceled"):
 		return "调用被停止或系统暂停"
+	case strings.Contains(reason, "blocked_by_privacy_policy"):
+		return "批次包含已屏蔽应用的截图，已按隐私策略拒绝上传"
 	case strings.Contains(reason, "evidence"):
 		return "截图证据缺失、损坏或校验不符；请检查原文件后重试"
 	case strings.Contains(reason, "preparation_storage"):

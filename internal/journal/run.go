@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -48,7 +47,8 @@ type Control struct {
 	Minutes int    `json:"minutes,omitempty"`
 }
 
-func (r *Runner) snapshot() Status { r.mu.Lock(); defer r.mu.Unlock(); return r.status }
+func (r *Runner) snapshot() Status      { r.mu.Lock(); defer r.mu.Unlock(); return r.status }
+func (r *Runner) CurrentConfig() Config { r.mu.Lock(); defer r.mu.Unlock(); return r.Config }
 
 func (r *Runner) Run(ctx context.Context) (runErr error) {
 	if err := r.Config.Validate(); err != nil {
@@ -161,6 +161,48 @@ func (r *Runner) serve(ctx context.Context, listener net.Listener, cancel contex
 				r.pauseUntil = time.Time{}
 				r.status.Paused = false
 				r.status.PauseUntil = nil
+			case "forget":
+				if command.Minutes < 1 || command.Minutes > 1440 {
+					err = errors.New("清理时长须为 1–1440 分钟")
+					break
+				}
+				if r.analysisCancel != nil {
+					r.analysisCancel()
+				}
+				cutoff := time.Now().UTC().Add(-time.Duration(command.Minutes) * time.Minute)
+				var keptFrames []Frame
+				for _, f := range r.draft.Frames {
+					if f.At.Before(cutoff) {
+						keptFrames = append(keptFrames, f)
+					}
+				}
+				var keptObs []Observation
+				for _, o := range r.draft.Observations {
+					if o.At.Before(cutoff) {
+						keptObs = append(keptObs, o)
+					}
+				}
+				if len(keptFrames) == 0 {
+					r.draft = Batch{}
+					r.lastFrame = ""
+				} else {
+					r.draft.Frames = keptFrames
+					r.draft.Observations = keptObs
+					r.lastFrame = keptFrames[len(keptFrames)-1].ID
+				}
+				if forgetRes, forgetErr := r.Store.Forget(cutoff); forgetErr != nil {
+					err = forgetErr
+				} else {
+					r.status.LastForget = &forgetRes
+				}
+			case "reload":
+				reloaded, loadErr := ReadConfig(r.Store.Root)
+				if loadErr != nil {
+					err = loadErr
+					break
+				}
+				r.Config = reloaded
+				r.status.IdleAfterSeconds = reloaded.IdleSeconds
 			case "stop":
 				r.canAnalyze = false
 				cancel()
@@ -212,6 +254,7 @@ func SendControl(root string, c Control) (Status, error) {
 func (r *Runner) setError(reason string) { r.mu.Lock(); r.status.Error = reason; r.mu.Unlock() }
 
 func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
+	cfg := r.CurrentConfig()
 	env, err := r.Source.Environment(ctx)
 	if err != nil {
 		r.mu.Lock()
@@ -225,8 +268,8 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		r.setError("environment_unavailable")
 		return time.Minute
 	}
-	p := PowerPolicy(r.Config, env)
-	r.observationGap = min(r.Config.MaxGapSeconds, 2*max(r.Config.MinSaveSeconds, int(p.Delay/time.Second)))
+	p := PowerPolicy(cfg, env)
+	r.observationGap = min(cfg.MaxGapSeconds, 2*max(cfg.MinSaveSeconds, int(p.Delay/time.Second)))
 	r.mu.Lock()
 	if r.paused && !r.pauseUntil.IsZero() && !now.Before(r.pauseUntil) {
 		r.paused = false
@@ -258,8 +301,8 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		}
 		return p.Delay
 	}
-	if r.Config.IdleSeconds > 0 && env.IdleSeconds >= float64(r.Config.IdleSeconds) {
-		idleAt := now.Add(-time.Duration((env.IdleSeconds - float64(r.Config.IdleSeconds)) * float64(time.Second)))
+	if cfg.IdleSeconds > 0 && env.IdleSeconds >= float64(cfg.IdleSeconds) {
+		idleAt := now.Add(-time.Duration((env.IdleSeconds - float64(cfg.IdleSeconds)) * float64(time.Second)))
 		// Polling may be sparse on battery. End work at the known threshold,
 		// but never backdate across the last confirmed active poll or startup.
 		if r.lastTick.IsZero() || idleAt.Before(r.lastTick) {
@@ -279,19 +322,17 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		}
 		return p.Delay
 	}
-	for _, blocked := range r.Config.BlockedApps {
-		if strings.EqualFold(blocked, env.App) {
-			r.noteState(now, "blocked", "")
-			r.mu.Lock()
-			r.status.SkippedBlocked++
-			r.mu.Unlock()
-			if err = r.seal(); err != nil {
-				r.setSealError(err)
-			} else {
-				r.setError("")
-			}
-			return p.Delay
+	if MatchesBlockedApp(env.App, cfg.BlockedApps) || MatchesBlockedTitle(env.WindowTitle, cfg.BlockedTitleKeywords) {
+		r.noteState(now, "blocked", "")
+		r.mu.Lock()
+		r.status.SkippedBlocked++
+		r.mu.Unlock()
+		if err = r.seal(); err != nil {
+			r.setSealError(err)
+		} else {
+			r.setError("")
 		}
+		return p.Delay
 	}
 	if !env.Permission {
 		r.noteState(now, "screen_permission_required", "")
@@ -307,8 +348,8 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	}
 	r.lastTick = now
 	r.noteState(now, "active", env.App)
-	if len(r.draft.Frames) > 0 && now.Sub(r.draft.Start) >= time.Duration(r.Config.BatchSeconds)*time.Second {
-		r.draft.End = r.draft.Start.Add(time.Duration(r.Config.BatchSeconds) * time.Second)
+	if len(r.draft.Frames) > 0 && now.Sub(r.draft.Start) >= time.Duration(cfg.BatchSeconds)*time.Second {
+		r.draft.End = r.draft.Start.Add(time.Duration(cfg.BatchSeconds) * time.Second)
 		if err = r.seal(); err != nil {
 			r.setSealError(err)
 			return p.Delay
@@ -319,13 +360,13 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		r.setError("storage_read_failed")
 		return p.Delay
 	}
-	if len(pending) >= r.Config.MaxPendingBatches {
+	if len(pending) >= cfg.MaxPendingBatches {
 		r.noteState(now, "queue_full", "")
 		r.setError("queue_full")
 		return p.Delay
 	}
 	if now.Sub(r.lastCleanup) > 10*time.Minute {
-		if err = r.Store.Cleanup(r.Config, now); err != nil {
+		if err = r.Store.Cleanup(cfg, now); err != nil {
 			r.setError("cleanup_failed")
 			return p.Delay
 		}
@@ -337,14 +378,14 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	previousSave := r.status.LastSaved
 	previousCapture := r.status.LastCapture
 	r.mu.Unlock()
-	captureInterval := time.Duration(r.Config.MinSaveSeconds) * time.Second
+	captureInterval := time.Duration(cfg.MinSaveSeconds) * time.Second
 	if p.Delay > captureInterval {
 		captureInterval = p.Delay
 	}
 	if (previousSave != nil && now.Sub(*previousSave) < captureInterval) || (previousCapture != nil && now.Sub(*previousCapture) < captureInterval) {
 		return p.Delay
 	}
-	data, err := r.Source.Capture(ctx, native.CaptureOptions{Height: r.Config.Height, Quality: r.Config.Quality, WindowID: r.Config.WindowID, Blocked: r.Config.BlockedApps})
+	data, err := r.Source.Capture(ctx, native.CaptureOptions{Height: cfg.Height, Quality: cfg.Quality, WindowID: cfg.WindowID, Blocked: cfg.BlockedApps})
 	if err != nil {
 		if errors.Is(err, native.ErrBlocked) {
 			r.noteState(now, "blocked", "")
@@ -359,9 +400,17 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		return p.Delay
 	}
 	after, environmentErr := r.Source.Environment(ctx)
-	if environmentErr != nil || after.Locked || after.ScreenOff || !after.Permission || (r.Config.WindowID == 0 && after.App != env.App) {
+	if environmentErr != nil || after.Locked || after.ScreenOff || !after.Permission || (cfg.WindowID == 0 && after.App != env.App) {
 		r.noteState(now, "capture_unavailable", "")
 		r.setError("capture_unavailable_check_permission")
+		return p.Delay
+	}
+	if MatchesBlockedApp(after.App, cfg.BlockedApps) || MatchesBlockedTitle(after.WindowTitle, cfg.BlockedTitleKeywords) {
+		r.noteState(now, "blocked", "")
+		r.mu.Lock()
+		r.status.SkippedBlocked++
+		r.status.Error = ""
+		r.mu.Unlock()
 		return p.Delay
 	}
 	r.mu.Lock()
@@ -381,10 +430,10 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		return p.Delay
 	}
 	app := env.App
-	if r.Config.WindowID != 0 {
-		app = fmt.Sprintf("window:%d", r.Config.WindowID)
+	if cfg.WindowID != 0 {
+		app = fmt.Sprintf("window:%d", cfg.WindowID)
 	}
-	if r.lastFrame != "" && app == r.lastApp && !VisualChanged(r.Config, fp, r.lastFingerprint) {
+	if r.lastFrame != "" && app == r.lastApp && !VisualChanged(cfg, fp, r.lastFingerprint) {
 		r.mu.Lock()
 		r.status.SkippedUnchanged++
 		r.mu.Unlock()
@@ -402,7 +451,7 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		r.mu.Unlock()
 		return p.Delay
 	}
-	frame, err := r.Store.SaveFrame(now, app, data, r.Config)
+	frame, err := r.Store.SaveFrame(now, app, data, cfg)
 	r.mu.Unlock()
 	if err != nil {
 		r.setError("raw_storage_full_or_write_failed")
@@ -410,7 +459,7 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	}
 	if len(r.draft.Frames) == 0 {
 		gap := r.observationGap
-		r.draft = Batch{AppSource: native.AppSource, SchemaVersion: 2, ID: ID(now), Start: now.UTC(), MaxGapSeconds: gap, SupportGapSeconds: r.Config.MaxGapSeconds}
+		r.draft = Batch{AppSource: native.AppSource, SchemaVersion: 2, ID: ID(now), Start: now.UTC(), MaxGapSeconds: gap, SupportGapSeconds: cfg.MaxGapSeconds}
 	}
 	frame.Change = Difference(fp, r.lastFingerprint)
 	frame.Reason = "change"
@@ -449,7 +498,7 @@ func (r *Runner) seal() error {
 	if len(r.draft.Frames) == 0 {
 		return nil
 	}
-	if err := r.Store.SealDraft(r.draft, r.Config); err != nil {
+	if err := r.Store.SealDraft(r.draft, r.CurrentConfig()); err != nil {
 		return err
 	}
 	r.draft = Batch{}
@@ -507,14 +556,15 @@ func (r *Runner) analysisLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
-		if !r.Config.AI.Enabled && !r.Config.Agent.Enabled {
+		cfg := r.CurrentConfig()
+		if !cfg.AI.Enabled && !cfg.Agent.Enabled {
 			r.mu.Lock()
 			r.status.AnalysisState = "disabled"
 			r.mu.Unlock()
 			continue
 		}
 		env, err := r.Source.Environment(ctx)
-		if err != nil || !PowerPolicy(r.Config, env).CanAnalyze {
+		if err != nil || !PowerPolicy(cfg, env).CanAnalyze {
 			r.mu.Lock()
 			r.status.AnalysisState = "power_paused"
 			r.mu.Unlock()
@@ -550,10 +600,10 @@ func (r *Runner) analysisLoop(ctx context.Context) {
 		r.status.AnalysisError = ""
 		r.mu.Unlock()
 		key := ""
-		if r.Config.AI.Enabled && r.Key != nil {
+		if cfg.AI.Enabled && r.Key != nil {
 			key = r.Key()
 		}
-		analysisErr := r.Store.AnalyzeConfigured(workCtx, b.ID, r.Config, key, "", nil)
+		analysisErr := r.Store.AnalyzeConfigured(workCtx, b.ID, cfg, key, "", nil)
 		cancel()
 		r.mu.Lock()
 		r.analysisCancel = nil
