@@ -54,9 +54,10 @@ a{color:var(--accent);text-decoration:none}[hidden]{display:none!important}.sr-o
 .dial-svg{width:248px;height:248px;overflow:visible}
 .dial-arc{cursor:pointer;transition:stroke-width .18s var(--ease),filter .18s var(--ease),opacity .18s var(--ease)}
 .dial-arc:hover{stroke-width:17;filter:drop-shadow(0 0 9px currentColor)}
-.dial-center{position:absolute;width:150px;text-align:center;pointer-events:none}
+.dial-center{position:absolute;width:154px;text-align:center;pointer-events:none;transform:translateY(-4px)}
 .dial-eye{font:700 10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--accent);text-transform:uppercase}
-.dial-val{font-size:32px;font-weight:800;letter-spacing:-.04em;line-height:1.1;margin:4px 0;color:var(--ink)}
+.dial-val{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1.15;margin:4px 0;color:var(--ink);white-space:nowrap}
+.dial-val.compact{font-size:22px}
 .dial-sub{font-size:11.5px;color:var(--subtle);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .solar-story{min-width:0}
 .rhythm-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:999px;padding:2px 11px;margin-bottom:10px}
@@ -384,7 +385,7 @@ function analyzeFocus(v,th,work,c,typed){
  let headline='',tips=[];
  if(top1){
   if(switches>=6&&avgStretch<900){
-   headline='切屏偏碎 · 主线「'+tName+'」被'+(topSrc?topSrc.name:'多任务')+'打断 '+switches+' 次，平均每 '+duration(avgStretch)+' 切换一次';
+   headline='切屏偏碎 · '+who+'共切换 '+switches+' 次（平均每 '+duration(avgStretch)+' 一次）'+(topSrc?'，其中「'+topSrc.name+'」短时打断 '+topSrc.count+' 次':'');
   }else if(commPct>=40){
    headline='协作沟通主导 · '+who+' '+commPct+'% 时间用于沟通协作，深度产出 '+duration(deepSec);
   }else if(top1Pct>=45||focusRatio>=45){
@@ -525,22 +526,58 @@ function renderSolarDial(v,work,workText,typed,c){
  if(!showDial)return;
  const ns='http://www.w3.org/2000/svg',mk=(t,attrs)=>{const n=document.createElementNS(ns,t);for(const[k,val]of Object.entries(attrs))n.setAttribute(k,String(val));return n};
  svg.replaceChildren();
+ const segs=solarSegments(v).sort((x,y)=>x.a-y.a);
+ // Adaptive active window: zoom the dial to the user's actual active hours
+ // (rounded to whole hours, minimum 4h span) instead of wasting space on 24h.
+ let winStart=480,winEnd=1200;
+ if(segs.length){
+  const rawMin=Math.min(...segs.map(s=>s.a)),rawMax=Math.max(...segs.map(s=>s.b));
+  winStart=Math.max(0,Math.floor(rawMin/60)*60);
+  winEnd=Math.min(1440,Math.ceil(rawMax/60)*60);
+  if(winEnd-winStart<240){
+   const need=240-(winEnd-winStart),before=Math.min(winStart,Math.floor(need/120)*60);
+   winStart-=before;winEnd=Math.min(1440,winStart+240);
+   if(winEnd-winStart<240)winStart=Math.max(0,winEnd-240);
+  }
+ }
+ const winSpan=Math.max(60,winEnd-winStart);
+ const fmtHour=m=>pad(Math.floor(m/60)%24)+':00';
+ const winLabel=fmtHour(winStart)+'–'+(winEnd===1440?'24:00':fmtHour(winEnd));
  const cx=124,cy=124,r=94,C=2*Math.PI*r;
+ const startDeg=135,sweepDeg=270,arcLen=C*(sweepDeg/360);
+ const rOuter=112,rInner=74,cInner=2*Math.PI*rInner,innerArc=cInner*(sweepDeg/360);
+ const pt=(rad,deg)=>{const a=deg*Math.PI/180;return(cx+Math.cos(a)*rad).toFixed(1)+' '+(cy+Math.sin(a)*rad).toFixed(1)};
+ const outerPath='M '+pt(rOuter,startDeg)+' A '+rOuter+' '+rOuter+' 0 1 1 '+pt(rOuter,startDeg+sweepDeg);
  svg.append(
-  mk('circle',{cx,cy,r:114,fill:'none',stroke:'var(--dial-tick)','stroke-width':1,'stroke-dasharray':'1.5 6'}),
-  mk('circle',{cx,cy,r,fill:'none',stroke:'var(--dial-track)','stroke-width':14}),
-  mk('circle',{cx,cy,r:74,fill:'none',stroke:'var(--dial-tick)','stroke-width':1})
+  mk('path',{d:outerPath,fill:'none',stroke:'var(--dial-tick)','stroke-width':1,'stroke-dasharray':'1.5 6',opacity:.8}),
+  mk('circle',{cx,cy,r,fill:'none',stroke:'var(--dial-track)','stroke-width':14,'stroke-linecap':'round','stroke-dasharray':arcLen.toFixed(1)+' '+C.toFixed(1),transform:'rotate('+startDeg+' '+cx+' '+cy+')'}),
+  mk('circle',{cx,cy,r:rInner,fill:'none',stroke:'var(--dial-tick)','stroke-width':1,'stroke-dasharray':innerArc.toFixed(1)+' '+cInner.toFixed(1),transform:'rotate('+startDeg+' '+cx+' '+cy+')'})
  );
- for(const[txt,x,y]of[['00',cx,16],['06',236,cy+3],['12',cx,240],['18',12,cy+3]]){
-  const lb=mk('text',{x,y,'text-anchor':'middle',fill:'var(--dial-num)','font-size':9.5,'font-family':'ui-monospace,SFMono-Regular,Menlo,monospace'});
+ // Place 5 clean hour ticks evenly along the 270° active arc
+ const tickCount=4;
+ for(let i=0;i<=tickCount;i++){
+  const frac=i/tickCount,deg=startDeg+frac*sweepDeg,rad=deg*Math.PI/180;
+  const tx=cx+Math.cos(rad)*114,ty=cy+Math.sin(rad)*114+3;
+  const m=Math.round((winStart+frac*winSpan)/60)*60;
+  const txt=m===1440?'24':pad(Math.floor(m/60)%24);
+  const lb=mk('text',{x:tx.toFixed(1),y:ty.toFixed(1),'text-anchor':'middle',fill:'var(--dial-num)','font-size':9.5,'font-family':'ui-monospace,SFMono-Regular,Menlo,monospace'});
   lb.textContent=txt;svg.append(lb);
  }
- const resetDial=()=>{$('dial-eye').textContent='SOLAR FOCUS';$('dial-val').textContent=workText;$('dial-sub').textContent=typed.length?'悬停外环弧段查看全天轨迹':'今日暂无已归类弧段'};
+ // Active window label in the open bottom gap of the 270° gauge
+ const spanText=mk('text',{x:cx,y:222,'text-anchor':'middle',fill:'var(--dial-num)','font-size':10.5,'font-weight':600,'font-family':'ui-monospace,SFMono-Regular,Menlo,monospace'});
+ spanText.textContent=winLabel;svg.append(spanText);
+ svg.setAttribute('aria-label','活跃时段日晷表盘（'+winLabel+'）');
+ const setDialVal=val=>{$('dial-val').textContent=val;$('dial-val').classList.toggle('compact',String(val).length>=5)};
+ const resetDial=()=>{$('dial-eye').textContent='SOLAR FOCUS';setDialVal(workText);$('dial-sub').textContent=typed.length?'悬停弧段查看各时段明细':'今日暂无已归类弧段'};
  resetDial();
- for(const seg of solarSegments(v)){
-  const len=Math.max(4,(seg.b-seg.a)/1440*C),off=-(seg.a/1440*C);
-  const arc=mk('circle',{class:'dial-arc',cx,cy,r,fill:'none',stroke:seg.color,'stroke-width':13,'stroke-linecap':'round','stroke-dasharray':len.toFixed(1)+' '+C.toFixed(1),'stroke-dashoffset':off.toFixed(1),transform:'rotate(-90 '+cx+' '+cy+')'});
-  arc.addEventListener('pointerenter',()=>{$('dial-eye').textContent=seg.time;$('dial-val').textContent=seg.dur;$('dial-sub').textContent=seg.title});
+ for(const seg of segs){
+  const f0=Math.max(0,Math.min(1,(seg.a-winStart)/winSpan));
+  const f1=Math.max(f0,Math.min(1,(seg.b-winStart)/winSpan));
+  const rawLen=(f1-f0)*arcLen;
+  const len=Math.max(2.6,rawLen>4?rawLen-0.8:rawLen);
+  const off=-(f0*arcLen);
+  const arc=mk('circle',{class:'dial-arc',cx,cy,r,fill:'none',stroke:seg.color,'stroke-width':13,'stroke-linecap':'butt','stroke-dasharray':len.toFixed(1)+' '+C.toFixed(1),'stroke-dashoffset':off.toFixed(1),transform:'rotate('+startDeg+' '+cx+' '+cy+')'});
+  arc.addEventListener('pointerenter',()=>{$('dial-eye').textContent=seg.time;setDialVal(seg.dur);$('dial-sub').textContent=seg.title});
   arc.addEventListener('pointerleave',resetDial);
   if(seg.task){arc.addEventListener('click',()=>{reset();state.task=seg.task;renderRecords(view());revealRecords()})}
   svg.append(arc);
