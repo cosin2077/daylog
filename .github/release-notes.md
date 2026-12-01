@@ -1,7 +1,7 @@
-Daylog 0.18.4 修复了 Windows Git Bash 环境变量加载问题，并在 Web 控制台新增了 Agent 逐项连通性测试与一键重置今日预算计数功能。
+Daylog 0.18.5 修复了 Windows 下 Claude 非官方 npm 安装路径无法启动与新版 Hermes `--toolsets none` 参数报错问题，并清理了 Agent 测试错误输出中的终端转义字符。
 
-- **修复 Windows Git Bash `.bashrc` / `HOME` 环境变量继承**：改用非交互 `-lc` 模式，自动补齐 `HOME` 并显式加载 `$HOME/.profile`、`$HOME/.bash_profile` 与 `$HOME/.bashrc`，稳定提取 `ANTHROPIC_*`、`OPENAI_*` 与代理变量，解决 CMD / 后台任务下 `claude` 报 `Not logged in` 的问题。
-- **Web 端 Agent 一键「测试」按钮**：在「AI 与模型」的 `claude`、`codex`、`hermes` 列表项新增「测试」按钮，复用真实整理相同的环境变量继承逻辑进行实测，直接展示耗时、已继承环境变量名或真实报错原因。
-- **一键重置今日调用计数 & 进度条排版修复**：遇到每日预算上限提示时可直接点击「重置今日调用计数并重试」；修复 `1 / 49` 计数折行问题。
+- **兼容更多 Windows Agent 启动器（pnpm / yarn / nvm / fnm / scoop）**：重构 Windows `.cmd/.bat/.ps1` shim 静态解析逻辑（不经由 `cmd.exe` 执行），自动展开 `%~dp0`、`%dp0%`、`$PSScriptRoot` 与环境变量，支持最多 3 层嵌套 shim 与同目录原生 `.exe` 兜底，解决 `unsupported Windows agent launcher` 导致 `claude` 无法启动的问题；若仍无法解析，错误信息将附上检测到的实际路径。
+- **修复新版 Hermes 调用失败**：移除 `hermes chat` 中已失效的 `--toolsets none` 参数（保留 `--max-turns 1 --ignore-rules --source tool`），解决新版 Hermes 返回 `invalid_params (toolsets: unknown or invalid toolset ...)` 的问题。
+- **清理 Agent 错误摘要 ANSI 控制字符**：自动剥离终端颜色转义序列（如 `\x1b[1;31m`），让 Web 控制台测试结果与失败提示更清晰易读。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。

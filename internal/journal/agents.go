@@ -15,9 +15,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var ansiEscapePattern = regexp.MustCompile(`\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])`)
 
 type AgentInfo struct {
 	Name      string `json:"name"`
@@ -91,7 +94,7 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 		args = []string{"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-"}
 		input = []byte("Reply with OK")
 	case "hermes":
-		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--toolsets", "none", "--max-turns", "1", "--ignore-rules", "--source", "tool"}
+		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--max-turns", "1", "--ignore-rules", "--source", "tool"}
 		input = []byte("Reply with OK")
 	}
 	cmd, cmdErr := imageAgentCommand(probeCtx, name, path, args)
@@ -168,8 +171,13 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 	return res
 }
 
+func stripANSI(raw string) string {
+	return ansiEscapePattern.ReplaceAllString(raw, "")
+}
+
 func firstMeaningfulLine(raw string) string {
-	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+	cleaned := stripANSI(raw)
+	for _, line := range strings.Split(strings.ReplaceAll(cleaned, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" {
 			return line
@@ -290,7 +298,7 @@ func runAgent(ctx context.Context, name, path, dir string, b Batch, images []str
 			return trace, err
 		}
 		prompt += "\n附图按行排列，每行最多两张：第 i 张对应 frames[i]。拼图只用于本批次视觉输入。"
-		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--format", "stream-json", "--image", collage, "--toolsets", "none", "--max-turns", "1", "--run-budget", fmt.Sprint(timeout), "--ignore-rules", "--source", "tool"}
+		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--format", "stream-json", "--image", collage, "--max-turns", "1", "--run-budget", fmt.Sprint(timeout), "--ignore-rules", "--source", "tool"}
 		if effort != "" && effort != "inherit" {
 			args = append(args, "--reasoning", effort)
 		}
