@@ -212,8 +212,8 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 			c.Agent.Order = nil
 			for _, name := range strings.Split(*agent, ",") {
 				name = strings.TrimSpace(name)
-				if name != "claude" && name != "codex" && name != "hermes" {
-					return errors.New("agent 只能为 auto 或 claude,codex,hermes 的顺序列表")
+				if !journal.IsSupportedAgent(name) {
+					return errors.New("agent 只能为 auto 或 " + strings.Join(journal.SupportedAgents(), ",") + " 的顺序列表")
 				}
 				c.Agent.Order = append(c.Agent.Order, name)
 			}

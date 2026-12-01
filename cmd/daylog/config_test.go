@@ -95,7 +95,7 @@ func TestLLMConfigPreservesPreferencesAndKeepsKeyOutOfFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err = journal.ReadConfig(s.Root)
-	if err != nil || after.AI.Enabled || !after.Agent.Enabled || len(after.Agent.Order) != 3 || after.Quality != 73 {
+	if err != nil || after.AI.Enabled || !after.Agent.Enabled || len(after.Agent.Order) != len(journal.DefaultConfig().Agent.Order) || after.Quality != 73 {
 		t.Fatal("switch back to agents did not preserve preferences")
 	}
 }
@@ -107,7 +107,7 @@ func TestInvalidLLMConfigDoesNotWriteConfigurationOrCredential(t *testing.T) {
 		{"--endpoint", "http://public.example.com/v1/chat/completions", "--model", "fixture", "--api-key-stdin"},
 		{"--agent", "auto", "--model", "fixture"},
 		{"--file", "-", "--api-key-stdin"},
-		{"--agent", "grok"},
+		{"--agent", "unknown-agent"},
 	} {
 		err := configure(s, args, strings.NewReader("fixture-only-secret"), io.Discard, func(string) error { t.Fatal("invalid config changed credential"); return nil })
 		if err == nil {

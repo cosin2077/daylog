@@ -30,19 +30,36 @@ type AgentInfo struct {
 	Reason    string `json:"reason"`
 }
 
+var supportedAgentNames = []string{"claude", "codex", "hermes", "grok", "antigravity", "pi"}
+
+// SupportedAgents returns a fresh slice of all supported local CLI agent names
+// in their default priority order.
+func SupportedAgents() []string {
+	out := make([]string, len(supportedAgentNames))
+	copy(out, supportedAgentNames)
+	return out
+}
+
+// IsSupportedAgent reports whether name is a supported local CLI agent.
+func IsSupportedAgent(name string) bool {
+	for _, candidate := range supportedAgentNames {
+		if name == candidate {
+			return true
+		}
+	}
+	return false
+}
+
 func Agents() []AgentInfo {
 	out := []AgentInfo{}
-	for _, name := range []string{"claude", "codex", "hermes", "grok", "antigravity"} {
+	for _, name := range supportedAgentNames {
 		info := AgentInfo{Name: name, Reason: "not_installed"}
 		path, err := agentPath(name)
 		if err == nil {
 			info.Path = path
 			info.Installed = true
-			info.Supported = name == "claude" || name == "codex" || name == "hermes"
+			info.Supported = true
 			info.Reason = "CLI_detected_auth_and_vision_not_verified"
-			if !info.Supported {
-				info.Reason = "no_verified_headless_image_adapter"
-			}
 		}
 		out = append(out, info)
 	}
@@ -70,8 +87,8 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 		return res
 	}
 	res.Path = path
-	if name != "claude" && name != "codex" && name != "hermes" {
-		res.Detail = name + " 目前暂无图片识别适配，仅支持检测"
+	if !IsSupportedAgent(name) {
+		res.Detail = name + " 目前不受支持"
 		return res
 	}
 
@@ -96,6 +113,13 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 	case "hermes":
 		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--max-turns", "1", "--ignore-rules", "--source", "tool"}
 		input = []byte("Reply with OK")
+	case "grok":
+		args = []string{"-p", "Reply with OK", "--output-format", "json", "--max-turns", "1", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--tools", ""}
+	case "antigravity":
+		args = []string{"--output-format", "json", "--disable-slash-commands", "-p=Reply with OK"}
+	case "pi":
+		args = []string{"-p", "--mode", "json", "--no-tools", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-mcp", "--no-session", "--thinking", "low"}
+		input = []byte("Reply with OK\n")
 	}
 	cmd, cmdErr := imageAgentCommand(probeCtx, name, path, args)
 	if cmdErr != nil {
@@ -186,22 +210,36 @@ func firstMeaningfulLine(raw string) string {
 	return ""
 }
 
+func agentBinaryCandidates(name string) []string {
+	if name == "antigravity" {
+		return []string{"agy", "antigravity"}
+	}
+	return []string{name}
+}
+
 func agentPath(name string) (string, error) {
+	candidates := agentBinaryCandidates(name)
 	if override, ok := os.LookupEnv("DAYLOG_AGENT_SEARCH_PATH"); ok {
-		for _, dir := range filepath.SplitList(override) {
-			if path, err := findAgentInDir(dir, name); err == nil {
-				return path, nil
+		for _, cand := range candidates {
+			for _, dir := range filepath.SplitList(override) {
+				if path, err := findAgentInDir(dir, cand); err == nil {
+					return path, nil
+				}
 			}
 		}
 		return "", exec.ErrNotFound
 	}
-	if path, err := exec.LookPath(name); err == nil {
-		return path, nil
+	for _, cand := range candidates {
+		if path, err := exec.LookPath(cand); err == nil {
+			return path, nil
+		}
 	}
 	home, _ := os.UserHomeDir()
-	for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin"), "/opt/homebrew/bin", "/usr/local/bin"} {
-		if path, err := findAgentInDir(dir, name); err == nil {
-			return path, nil
+	for _, cand := range candidates {
+		for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin"), "/opt/homebrew/bin", "/usr/local/bin"} {
+			if path, err := findAgentInDir(dir, cand); err == nil {
+				return path, nil
+			}
 		}
 	}
 	return "", exec.ErrNotFound
@@ -301,6 +339,51 @@ func runAgent(ctx context.Context, name, path, dir string, b Batch, images []str
 		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--format", "stream-json", "--image", collage, "--max-turns", "1", "--run-budget", fmt.Sprint(timeout), "--ignore-rules", "--source", "tool"}
 		if effort != "" && effort != "inherit" {
 			args = append(args, "--reasoning", effort)
+		}
+		input = []byte(prompt)
+	case "grok":
+		collage := filepath.Join(dir, "collage.jpg")
+		if err := contactSheet(images, collage); err != nil {
+			return trace, err
+		}
+		grokPrompt := prompt + "\n请先读取以下本地拼图文件：" + collage + "\n附图按行排列，每行最多两张：第 i 张对应 frames[i]。拼图只用于本批次视觉输入。只输出最终 JSON。"
+		promptFile := filepath.Join(dir, "prompt.txt")
+		if err := os.WriteFile(promptFile, []byte(grokPrompt), 0600); err != nil {
+			return trace, err
+		}
+		args = []string{"--prompt-file", promptFile, "--output-format", "json", "--cwd", dir, "--always-approve", "--max-turns", "4", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--system-prompt-override", "你是屏幕活动证据整理器。先读取指定路径的截图拼图，再只根据截图和元数据返回指定结构的 JSON。"}
+		if effort != "" && effort != "inherit" {
+			args = append(args, "--reasoning-effort", effort)
+		}
+	case "antigravity":
+		collage := filepath.Join(dir, "collage.jpg")
+		if err := contactSheet(images, collage); err != nil {
+			return trace, err
+		}
+		agyPrompt := prompt + "\n请先查看以下本地拼图文件：" + collage + "\n附图按行排列，每行最多两张：第 i 张对应 frames[i]。拼图只用于本批次视觉输入。只输出最终 JSON。"
+		args = []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--dangerously-skip-permissions", "--add-dir", dir}
+		if effort != "" && effort != "inherit" {
+			args = append(args, "--effort", effort)
+		}
+		args = append(args, "-p=")
+		event := map[string]any{
+			"event": "user",
+			"message": map[string]any{
+				"role": "user",
+				"content": []map[string]any{
+					{"type": "text", "text": agyPrompt},
+				},
+			},
+		}
+		input, _ = json.Marshal(event)
+		input = append(input, '\n')
+	case "pi":
+		args = []string{"-p", "--mode", "json", "--no-tools", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-mcp", "--no-session", "--system-prompt", "你是屏幕活动证据整理器。只根据附带截图和元数据返回指定结构的 JSON，不调用工具。"}
+		if effort != "" && effort != "inherit" {
+			args = append(args, "--thinking", effort)
+		}
+		for _, imagePath := range images {
+			args = append(args, "@"+imagePath)
 		}
 		input = []byte(prompt)
 	default:

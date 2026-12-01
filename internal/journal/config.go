@@ -85,7 +85,7 @@ func DefaultConfig() Config {
 		MaxPendingBatches: 96, BlockedApps: DefaultBlockedApps(), BlockedTitleKeywords: DefaultBlockedTitleKeywords(), Theme: "dark",
 		Update:      UpdateConfig{Source: DefaultUpdateSource},
 		Power:       PowerConfig{BatteryIntervalSeconds: 120, LowPowerIntervalSeconds: 180, PauseBelowPercent: 20},
-		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: []string{"claude", "codex", "hermes"}, TimeoutSeconds: 180, InheritLoginEnv: true},
+		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: SupportedAgents(), TimeoutSeconds: 180, InheritLoginEnv: true},
 		Diagnostics: DiagnosticsConfig{FailureNotifications: true, Enabled: true, RetentionDays: 7, MaxBytes: 32 << 20},
 		AI:          AIConfig{KeyEnv: "DAYLOG_API_KEY", MaxRequestsPerDay: 192}}
 }
@@ -129,11 +129,11 @@ func (c Config) Validate() error {
 	if c.Agent.Effort != "" && c.Agent.Effort != "inherit" && c.Agent.Effort != "low" && c.Agent.Effort != "medium" && c.Agent.Effort != "high" {
 		return errors.New("agent effort must be inherit, low, medium or high")
 	}
-	if c.Agent.TimeoutSeconds < 10 || c.Agent.TimeoutSeconds > 600 || len(c.Agent.Order) > 5 {
+	if c.Agent.TimeoutSeconds < 10 || c.Agent.TimeoutSeconds > 600 || len(c.Agent.Order) > len(SupportedAgents()) {
 		return errors.New("invalid agent timeout or order")
 	}
 	for _, name := range c.Agent.Order {
-		if name != "claude" && name != "codex" && name != "hermes" && name != "grok" && name != "antigravity" {
+		if !IsSupportedAgent(name) {
 			return errors.New("unknown agent name")
 		}
 	}

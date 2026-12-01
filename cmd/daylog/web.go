@@ -766,8 +766,8 @@ func (ws *webServer) handleTestAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(strings.ToLower(req.Agent))
-	if name != "claude" && name != "codex" && name != "hermes" {
-		writeJSONError(w, http.StatusBadRequest, "仅支持测试 claude、codex 或 hermes")
+	if !journal.IsSupportedAgent(name) {
+		writeJSONError(w, http.StatusBadRequest, "仅支持测试 "+strings.Join(journal.SupportedAgents(), "、"))
 		return
 	}
 	cfg, err := journal.ReadConfig(ws.store.Root)

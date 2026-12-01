@@ -144,17 +144,24 @@ func TestAgentTimeoutDoesNotRunPastBudget(t *testing.T) {
 	}
 }
 
-func TestUnknownAgentIsDetectedWithoutInvocation(t *testing.T) {
+func TestSupportedAgentsDetectedWithoutInvocation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix shell fixture; Windows process and adapter tests cover this platform")
 	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("DAYLOG_AGENT_SEARCH_PATH", dir)
-	os.WriteFile(filepath.Join(dir, "grok"), []byte("#!/bin/sh\nexit 99\n"), 0700)
+	for _, bin := range []string{"grok", "agy", "pi"} {
+		os.WriteFile(filepath.Join(dir, bin), []byte("#!/bin/sh\nexit 99\n"), 0700)
+	}
+	found := map[string]AgentInfo{}
 	for _, info := range Agents() {
-		if info.Name == "grok" && (!info.Installed || info.Supported || !strings.Contains(info.Reason, "no_verified")) {
-			t.Fatal("CLI advertised as a vision adapter")
+		found[info.Name] = info
+	}
+	for _, name := range []string{"grok", "antigravity", "pi"} {
+		info := found[name]
+		if !info.Installed || !info.Supported {
+			t.Fatalf("expected %s to be detected and supported without invocation, got %+v", name, info)
 		}
 	}
 }

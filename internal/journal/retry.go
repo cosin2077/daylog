@@ -167,7 +167,7 @@ func ProviderReadiness(c Config, key string) (bool, string) {
 		}
 		order := c.Agent.Order
 		if len(order) == 0 {
-			order = []string{"claude", "codex", "hermes"}
+			order = SupportedAgents()
 		}
 		for _, name := range order {
 			if installed[name] {
@@ -177,7 +177,7 @@ func ProviderReadiness(c Config, key string) (bool, string) {
 		if c.AI.Enabled && c.AI.FallbackAfterAgents && (IsLocalEndpoint(c.AI.Endpoint) || strings.TrimSpace(key) != "") {
 			return true, ""
 		}
-		return false, "未检测到已安装的可用本机 Agent（Claude / Codex / Hermes），且未配置 Ollama 本地模型或自定义 API"
+		return false, "未检测到已安装的可用本机 Agent（Claude / Codex / Hermes / Grok / Antigravity / Pi），且未配置 Ollama 本地模型或自定义 API"
 	}
 	return false, "自动整理已关闭（未启用本机 Agent 或视觉模型）"
 }

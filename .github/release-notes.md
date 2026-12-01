@@ -1,7 +1,8 @@
-Daylog 0.18.5 修复了 Windows 下 Claude 非官方 npm 安装路径无法启动与新版 Hermes `--toolsets none` 参数报错问题，并清理了 Agent 测试错误输出中的终端转义字符。
+Daylog 0.18.6 新增对 `grok`、`antigravity`（`agy`）与 `pi` 三个本地 Agent 的完整支持，可在 Web 控制台与命令行统一检测、排序、测试并参与屏幕活动整理。
 
-- **兼容更多 Windows Agent 启动器（pnpm / yarn / nvm / fnm / scoop）**：重构 Windows `.cmd/.bat/.ps1` shim 静态解析逻辑（不经由 `cmd.exe` 执行），自动展开 `%~dp0`、`%dp0%`、`$PSScriptRoot` 与环境变量，支持最多 3 层嵌套 shim 与同目录原生 `.exe` 兜底，解决 `unsupported Windows agent launcher` 导致 `claude` 无法启动的问题；若仍无法解析，错误信息将附上检测到的实际路径。
-- **修复新版 Hermes 调用失败**：移除 `hermes chat` 中已失效的 `--toolsets none` 参数（保留 `--max-turns 1 --ignore-rules --source tool`），解决新版 Hermes 返回 `invalid_params (toolsets: unknown or invalid toolset ...)` 的问题。
-- **清理 Agent 错误摘要 ANSI 控制字符**：自动剥离终端颜色转义序列（如 `\x1b[1;31m`），让 Web 控制台测试结果与失败提示更清晰易读。
+- **新增 Grok Agent 适配**：支持 `--prompt-file` + 截图拼图与 `--output-format json` 响应解析（规避 Windows 命令行长度限制），并支持 `XAI_*` / `GROK_*` 登录环境变量继承。
+- **新增 Antigravity（`agy`）Agent 适配**：自动识别 `agy` 与 `antigravity` 命令，支持 `stream-json` 非交互调用、截图拼图分析与 `GEMINI_*` / `GOOGLE_*` / `ANTIGRAVITY_*` / `AGY_*` 环境变量继承。
+- **新增 Pi Agent 适配**：支持 `pi -p --mode json` + stdin 提示词与 `@<image.jpg>` 多图挂载，自动解析 NDJSON 终端结果并继承常见模型密钥环境变量。
+- **Web 控制台与 CLI 全量接入**：默认本机 Agent 列表扩展为 `claude → codex → hermes → grok → antigravity → pi`，保留已有配置排序并自动补齐新增 Agent；全部支持独立「测试」探针与优先级调整。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。

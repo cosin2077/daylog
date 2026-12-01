@@ -1228,10 +1228,15 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     const showAPI = aiMode === 'api' || (aiMode === 'agent' && draft.ai.fallback_after_agents);
     $('panel-api').classList.toggle('hidden', !showAPI);
 
-    // Agent list
+    // Agent list: preserve user's saved order and append any newly supported agents.
     const installedMap = {};
+    const allAgents = (serverState.agents && serverState.agents.length)
+      ? serverState.agents.map(a => a.name)
+      : ['claude', 'codex', 'hermes', 'grok', 'antigravity', 'pi'];
     (serverState.agents || []).forEach(a => { installedMap[a.name] = a.installed; });
-    const order = (draft.agent.order && draft.agent.order.length) ? draft.agent.order : ['claude', 'codex', 'hermes'];
+    const baseOrder = (draft.agent.order && draft.agent.order.length) ? draft.agent.order.slice() : allAgents.slice();
+    allAgents.forEach(name => { if (!baseOrder.includes(name)) baseOrder.push(name); });
+    const order = baseOrder;
     const list = $('agent-list');
     list.innerHTML = '';
     order.forEach((name, idx) => {

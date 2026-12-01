@@ -210,6 +210,12 @@ func agentEnvironmentVariable(agent, name string) bool {
 		return strings.HasPrefix(name, "OPENAI_") || name == "CODEX_HOME"
 	case "hermes":
 		return strings.HasPrefix(name, "HERMES_") || strings.HasPrefix(name, "OPENAI_") || strings.HasPrefix(name, "ANTHROPIC_") || name == "OPENROUTER_API_KEY" || name == "GROQ_API_KEY" || name == "GEMINI_API_KEY"
+	case "grok":
+		return strings.HasPrefix(name, "XAI_") || strings.HasPrefix(name, "GROK_")
+	case "antigravity":
+		return strings.HasPrefix(name, "GEMINI_") || strings.HasPrefix(name, "GOOGLE_") || strings.HasPrefix(name, "ANTIGRAVITY_") || strings.HasPrefix(name, "AGY_")
+	case "pi":
+		return strings.HasPrefix(name, "PI_") || strings.HasPrefix(name, "OPENAI_") || strings.HasPrefix(name, "ANTHROPIC_") || strings.HasPrefix(name, "GEMINI_") || strings.HasPrefix(name, "GOOGLE_") || strings.HasPrefix(name, "XAI_") || name == "OPENROUTER_API_KEY" || name == "GROQ_API_KEY"
 	}
 	return false
 }
