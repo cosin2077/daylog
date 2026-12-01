@@ -406,6 +406,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .check-item-title{font-weight:620;color:var(--ink)}
 .check-item-detail{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5;word-break:break-word}
 .analyze-box{margin-top:14px;padding:12px 14px;border-radius:11px;border:1px solid var(--line-strong);background:var(--bg)}
+.analyze-opts{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px;font-size:12.5px;color:var(--ink-2)}
+.analyze-opts label{display:inline-flex;align-items:center;gap:6px}
+.analyze-opts select{padding:4px 8px;border-radius:8px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font-size:12.5px;cursor:pointer}
 .analyze-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--ink)}
 .analyze-head .mono{white-space:nowrap;flex:none}
 .analyze-track{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:9px}
@@ -548,6 +551,27 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           <button id="act-restart" class="btn" type="button">重启后台</button>
           <button id="act-stop" class="btn btn-danger" type="button">停止记录</button>
           <button id="act-forget-15" class="btn btn-danger" type="button">擦除最近 15 分钟</button>
+        </div>
+        <div id="analyze-opts" class="analyze-opts hidden">
+          <label>单次上限
+            <select id="analyze-limit">
+              <option value="20">20 段</option>
+              <option value="50">50 段</option>
+              <option value="100" selected>100 段（默认）</option>
+              <option value="200">200 段</option>
+              <option value="0">全部（不限）</option>
+            </select>
+          </label>
+          <label>单段重试
+            <select id="analyze-retries">
+              <option value="0">0 次（不重试）</option>
+              <option value="1">1 次</option>
+              <option value="2">2 次</option>
+              <option value="3" selected>3 次（默认）</option>
+              <option value="5">5 次</option>
+            </select>
+          </label>
+          <span class="muted">连续 3 段均失败时自动熔断</span>
         </div>
         <div id="analyze-box" class="analyze-box hidden" role="status" aria-live="polite">
           <div class="analyze-head">
@@ -1191,9 +1215,16 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     $('act-stop').classList.toggle('hidden', !st.running);
 
     const aj = serverState.analyze_job || {};
-    const canAnalyze = (st.pending || 0) > 0 && !aj.running;
+    const pendingCount = st.pending || 0;
+    const canAnalyze = pendingCount > 0 && !aj.running;
+    const selectedLimit = Number($('analyze-limit').value || 100);
     $('act-analyze').classList.toggle('hidden', !canAnalyze);
-    $('act-analyze').textContent = '立即整理队列（' + (st.pending || 0) + ' 段）';
+    $('analyze-opts').classList.toggle('hidden', !canAnalyze);
+    if(selectedLimit > 0 && pendingCount > selectedLimit){
+      $('act-analyze').textContent = '立即整理队列（本次 ' + selectedLimit + ' / 共 ' + pendingCount + ' 段）';
+    }else{
+      $('act-analyze').textContent = '立即整理队列（' + pendingCount + ' 段）';
+    }
     $('act-analyze-stop').classList.toggle('hidden', !aj.running);
 
     const showBox = !!aj.running || (aj.total || 0) > 0;
@@ -1206,7 +1237,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       $('analyze-fill').classList.toggle('done', !aj.running && (aj.failed || 0) === 0);
       $('analyze-count-text').textContent = done + ' / ' + (aj.total || 0);
       if(aj.running){
-        const span = aj.current_span ? ('（' + aj.current_span + '）') : '';
+        const retryTag = (aj.current_attempt || 0) > 0 ? (' · 重试 ' + aj.current_attempt + '/' + (aj.max_retries || 3)) : '';
+        const span = aj.current_span ? ('（' + aj.current_span + retryTag + '）') : (retryTag ? ('（' + retryTag.slice(3) + '）') : '');
         $('analyze-status-text').textContent = '正在整理第 ' + Math.min(total, done + 1) + ' / ' + total + ' 段' + span + ' · 成功 ' + (aj.succeeded || 0) + (aj.failed ? (' · 失败 ' + aj.failed) : '');
       }else{
         $('analyze-status-text').textContent = aj.message || ('整理完成：成功 ' + (aj.succeeded || 0) + ' 段');
@@ -1839,11 +1871,26 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       }
     }
   }
+  try{
+    const savedLimit = localStorage.getItem('daylog_analyze_limit');
+    if(savedLimit !== null && $('analyze-limit').querySelector('option[value="' + savedLimit + '"]')) $('analyze-limit').value = savedLimit;
+    const savedRetries = localStorage.getItem('daylog_analyze_retries');
+    if(savedRetries !== null && $('analyze-retries').querySelector('option[value="' + savedRetries + '"]')) $('analyze-retries').value = savedRetries;
+  }catch(_){}
+  $('analyze-limit').addEventListener('change', () => {
+    try{ localStorage.setItem('daylog_analyze_limit', $('analyze-limit').value); }catch(_){}
+    if(serverState) renderOverview();
+  });
+  $('analyze-retries').addEventListener('change', () => {
+    try{ localStorage.setItem('daylog_analyze_retries', $('analyze-retries').value); }catch(_){}
+  });
   $('act-analyze').addEventListener('click', async () => {
     const btn = $('act-analyze');
     btn.disabled = true;
     try{
-      const res = await apiPost('/api/analyze', { action: 'start' });
+      const limit = Number($('analyze-limit').value || 100);
+      const max_retries = Number($('analyze-retries').value || 3);
+      const res = await apiPost('/api/analyze', { action: 'start', limit, max_retries });
       if(res.state) applyServerState(res.state, false, false);
       toast(res.message || '已开始批量整理', 'ok');
     }catch(err){ toast(err.message, 'err'); }

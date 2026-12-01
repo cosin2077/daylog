@@ -1,8 +1,7 @@
-Daylog 0.18.6 新增对 `grok`、`antigravity`（`agy`）与 `pi` 三个本地 Agent 的完整支持，可在 Web 控制台与命令行统一检测、排序、测试并参与屏幕活动整理。
+Daylog 0.18.7 为批量队列整理增加了单次上限、单段自动重试与连续失败熔断机制，避免误点一次无上限跑完堆积队列，也避免单次偶发模型抖动直接打断整批整理。
 
-- **新增 Grok Agent 适配**：支持 `--prompt-file` + 截图拼图与 `--output-format json` 响应解析（规避 Windows 命令行长度限制），并支持 `XAI_*` / `GROK_*` 登录环境变量继承。
-- **新增 Antigravity（`agy`）Agent 适配**：自动识别 `agy` 与 `antigravity` 命令，支持 `stream-json` 非交互调用、截图拼图分析与 `GEMINI_*` / `GOOGLE_*` / `ANTIGRAVITY_*` / `AGY_*` 环境变量继承。
-- **新增 Pi Agent 适配**：支持 `pi -p --mode json` + stdin 提示词与 `@<image.jpg>` 多图挂载，自动解析 NDJSON 终端结果并继承常见模型密钥环境变量。
-- **Web 控制台与 CLI 全量接入**：默认本机 Agent 列表扩展为 `claude → codex → hermes → grok → antigravity → pi`，保留已有配置排序并自动补齐新增 Agent；全部支持独立「测试」探针与优先级调整。
+- **单次整理上限（默认 100 段，可随时调整）**：Web 控制台「快捷控制」新增单次上限选择器（`20 / 50 / 100 / 200 / 全部`，自动记住选择），队列超过上限时按钮清晰显示 `本次 N / 共 M 段`；CLI `daylog analyze --all` 同步新增 `--limit` 参数（默认 `100`，`0` 表示不限）。
+- **单段自动重试（默认 3 次，带渐进退避）**：遇到 `agent_error`、`cli_exit`、超时等偶发波动时，自动对当前段进行最多 3 次退避重试（`2s → 4s → 6s`），Web 进度条与命令行均实时显示重试进度；Web 控制台与 CLI（`--retries 0..5`）均支持自定义重试次数。
+- **区分硬错误与偶发抖动的熔断策略**：未安装 Agent、API Key / `401`/`403`、每日预算达上限等硬性配置错误仍立即熔断不浪费重试；偶发错误在单段重试耗尽后继续处理下一段，仅当 **连续 3 段** 均失败时触发整队列自动熔断。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。

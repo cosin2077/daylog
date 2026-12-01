@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.18.6"
+var version = "0.18.7"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -590,7 +590,9 @@ func executeCommand(args []string) error {
 		f := flags("analyze")
 		asJSON := f.Bool("json", false, "JSON output")
 		id := f.String("batch", "", "batch ID")
-		all := f.Bool("all", false, "analyze all pending batches sequentially")
+		all := f.Bool("all", false, "analyze pending batches sequentially")
+		limit := f.Int("limit", defaultAnalyzeLimit, "max batches to analyze with --all (0 = unlimited)")
+		retries := f.Int("retries", defaultAnalyzeMaxRetries, "per-batch retries on transient failure with --all (0-5)")
 		agent := f.String("agent", "", "choose a local agent instead of configured API")
 		allowBattery := f.Bool("allow-battery", false, "explicit battery override")
 		retry := f.Bool("retry", false, "retry a failed batch now without resetting daily budgets")
@@ -599,6 +601,12 @@ func executeCommand(args []string) error {
 		}
 		if *all && *id != "" {
 			return errors.New("--all 不能与 --batch 同时使用")
+		}
+		if *limit < 0 || *limit > 10000 {
+			return errors.New("--limit 须为 0（不限）或 1–10000")
+		}
+		if *retries < 0 || *retries > maxAnalyzeRetriesCap {
+			return fmt.Errorf("--retries 须为 0–%d", maxAnalyzeRetriesCap)
 		}
 		if *id != "" {
 			if _, e := s.Batch(*id); e != nil {
@@ -627,6 +635,10 @@ func executeCommand(args []string) error {
 			if len(pending) == 0 {
 				return result(*asJSON, map[string]any{"state": "no_pending_batches", "total": 0}, "没有待整理的记录。")
 			}
+			queueTotal := len(pending)
+			if *limit > 0 && len(pending) > *limit {
+				pending = pending[:*limit]
+			}
 			key := apiKey(c)
 			if *agent == "" {
 				if ready, reason := journal.ProviderReadiness(c, key); !ready {
@@ -634,25 +646,56 @@ func executeCommand(args []string) error {
 				}
 			}
 			succeeded, failed, skipped := 0, 0, 0
+			consecutiveFailures := 0
 			circuitBroken := false
 			var errs []string
 			for i, b := range pending {
 				if ctx.Err() != nil {
 					break
 				}
-				if *retry && b.LastError != "" {
-					if rErr := s.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
-						skipped++
-						continue
+				span := b.Start.Local().Format("01-02 15:04") + "–" + b.End.Local().Format("15:04")
+				var aErr error
+				for attempt := 0; attempt <= *retries; attempt++ {
+					if ctx.Err() != nil {
+						break
+					}
+					if attempt > 0 {
+						timer := time.NewTimer(time.Duration(attempt) * 2 * time.Second)
+						select {
+						case <-ctx.Done():
+							timer.Stop()
+						case <-timer.C:
+						}
+						if ctx.Err() != nil {
+							break
+						}
+						if rErr := s.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+							aErr = rErr
+							break
+						}
+					} else if *retry && b.LastError != "" {
+						if rErr := s.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+							aErr = rErr
+							break
+						}
+					}
+					label := fmt.Sprintf("[%d/%d] 正在整理 %s", i+1, len(pending), span)
+					if attempt > 0 {
+						label = fmt.Sprintf("[%d/%d] 正在整理 %s（重试 %d/%d）", i+1, len(pending), span, attempt, *retries)
+					}
+					aErr = withProgress(!*asJSON, label, func() error {
+						return s.AnalyzeConfigured(ctx, b.ID, c, key, *agent, nil)
+					})
+					if aErr == nil || errors.Is(aErr, os.ErrNotExist) || ctx.Err() != nil || journal.IsSystemicFailure(aErr) {
+						break
 					}
 				}
-				span := b.Start.Local().Format("01-02 15:04") + "–" + b.End.Local().Format("15:04")
-				label := fmt.Sprintf("[%d/%d] 正在整理 %s", i+1, len(pending), span)
-				aErr := withProgress(!*asJSON, label, func() error {
-					return s.AnalyzeConfigured(ctx, b.ID, c, key, *agent, nil)
-				})
+				if ctx.Err() != nil {
+					break
+				}
 				if aErr == nil {
 					succeeded++
+					consecutiveFailures = 0
 					if !*asJSON {
 						fmt.Printf("  %s [%d/%d] %s 已整理\n", cGreen(os.Stdout, "✓"), i+1, len(pending), span)
 					}
@@ -660,6 +703,7 @@ func executeCommand(args []string) error {
 					skipped++
 				} else {
 					failed++
+					consecutiveFailures++
 					reason := analysisReason(aErr.Error())
 					errs = append(errs, b.ID+": "+reason)
 					if !*asJSON {
@@ -668,13 +712,20 @@ func executeCommand(args []string) error {
 					if journal.IsSystemicFailure(aErr) {
 						circuitBroken = true
 						if !*asJSON {
-							fmt.Fprintf(os.Stderr, "  %s 检测到模型/Agent 异常，已自动中止剩余 %d 段以避免无效重试；请检查登录状态或运行 daylog web 切换模型。\n", cAmber(os.Stderr, "!"), len(pending)-i-1)
+							fmt.Fprintf(os.Stderr, "  %s 检测到配置或预算异常，已自动中止剩余 %d 段以避免无效重试；请检查登录状态或运行 daylog web 切换模型。\n", cAmber(os.Stderr, "!"), len(pending)-i-1)
+						}
+						break
+					}
+					if consecutiveFailures >= maxConsecutiveAnalyzeFailures {
+						circuitBroken = true
+						if !*asJSON {
+							fmt.Fprintf(os.Stderr, "  %s 连续 %d 段整理失败（每段已重试 %d 次），已自动中止剩余 %d 段。\n", cAmber(os.Stderr, "!"), maxConsecutiveAnalyzeFailures, *retries, len(pending)-i-1)
 						}
 						break
 					}
 				}
 			}
-			msg := fmt.Sprintf("批量整理完成：共 %d 段，成功 %d 段", len(pending), succeeded)
+			msg := fmt.Sprintf("批量整理完成：本次 %d 段，成功 %d 段", len(pending), succeeded)
 			if circuitBroken {
 				msg = fmt.Sprintf("已自动中止批量整理（成功 %d 段，失败 %d 段，未继续重试剩余 %d 段）", succeeded, failed, max(0, len(pending)-succeeded-failed-skipped))
 			} else {
@@ -684,8 +735,11 @@ func executeCommand(args []string) error {
 				if skipped > 0 {
 					msg += fmt.Sprintf("，跳过 %d 段", skipped)
 				}
+				if queueTotal > len(pending) {
+					msg += fmt.Sprintf("（队列共 %d 段，可继续运行 --all）", queueTotal)
+				}
 			}
-			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "succeeded": succeeded, "failed": failed, "skipped": skipped, "circuit_broken": circuitBroken, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
+			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "queue_total": queueTotal, "limit": *limit, "retries": *retries, "succeeded": succeeded, "failed": failed, "skipped": skipped, "circuit_broken": circuitBroken, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
 		}
 		if *id == "" {
 			pending, err := s.Pending(0)

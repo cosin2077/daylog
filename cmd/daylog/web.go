@@ -48,9 +48,10 @@ type webServer struct {
 	token         string
 	setSecret     func(string) error
 	getSecret     func() string
-	inspectUpdate func(context.Context, string, string) (update.Check, error)
-	applyUpdate   func(context.Context, string) (updateResult, error)
-	analyzeBatch  func(context.Context, string, journal.Config) error
+	inspectUpdate    func(context.Context, string, string) (update.Check, error)
+	applyUpdate      func(context.Context, string) (updateResult, error)
+	analyzeBatch     func(context.Context, string, journal.Config) error
+	analyzeRetryWait func(context.Context, int) error
 
 	cacheMu     sync.Mutex
 	reportStamp string
@@ -62,18 +63,29 @@ type webServer struct {
 	analyzeCancel context.CancelFunc
 }
 
+const (
+	defaultAnalyzeLimit           = 100
+	defaultAnalyzeMaxRetries      = 3
+	maxAnalyzeRetriesCap          = 5
+	maxConsecutiveAnalyzeFailures = 3
+)
+
 type webAnalyzeJob struct {
-	Running     bool       `json:"running"`
-	Total       int        `json:"total"`
-	Completed   int        `json:"completed"`
-	Succeeded   int        `json:"succeeded"`
-	Failed      int        `json:"failed"`
-	Skipped     int        `json:"skipped"`
-	CurrentID   string     `json:"current_id,omitempty"`
-	CurrentSpan string     `json:"current_span,omitempty"`
-	LastError   string     `json:"last_error,omitempty"`
-	Message     string     `json:"message,omitempty"`
-	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	Running        bool       `json:"running"`
+	Total          int        `json:"total"`
+	QueueTotal     int        `json:"queue_total,omitempty"`
+	Limit          int        `json:"limit,omitempty"`
+	MaxRetries     int        `json:"max_retries,omitempty"`
+	Completed      int        `json:"completed"`
+	Succeeded      int        `json:"succeeded"`
+	Failed         int        `json:"failed"`
+	Skipped        int        `json:"skipped"`
+	CurrentID      string     `json:"current_id,omitempty"`
+	CurrentSpan    string     `json:"current_span,omitempty"`
+	CurrentAttempt int        `json:"current_attempt,omitempty"`
+	LastError      string     `json:"last_error,omitempty"`
+	Message        string     `json:"message,omitempty"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
 }
 
 type webConfigResponse struct {
@@ -1037,9 +1049,26 @@ func (ws *webServer) stopAnalyzeJob() {
 	}
 }
 
+func (ws *webServer) waitAnalyzeRetry(ctx context.Context, attempt int) error {
+	if ws.analyzeRetryWait != nil {
+		return ws.analyzeRetryWait(ctx, attempt)
+	}
+	delay := time.Duration(attempt) * 2 * time.Second
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Action string `json:"action"` // start | stop
+		Action     string `json:"action"`      // start | stop
+		Limit      *int   `json:"limit"`       // nil => default 100, 0 => unlimited
+		MaxRetries *int   `json:"max_retries"` // nil => default 3, 0..5
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
@@ -1052,6 +1081,23 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "正在停止批量整理…", "state": state})
 		return
 	case "", "start":
+		limit := defaultAnalyzeLimit
+		if req.Limit != nil {
+			if *req.Limit < 0 || *req.Limit > 10000 {
+				writeJSONError(w, http.StatusBadRequest, "单次整理上限须为 0（不限）或 1–10000")
+				return
+			}
+			limit = *req.Limit
+		}
+		maxRetries := defaultAnalyzeMaxRetries
+		if req.MaxRetries != nil {
+			if *req.MaxRetries < 0 || *req.MaxRetries > maxAnalyzeRetriesCap {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("单段重试次数须为 0–%d", maxAnalyzeRetriesCap))
+				return
+			}
+			maxRetries = *req.MaxRetries
+		}
+
 		ws.analyzeMu.Lock()
 		if ws.analyzeJob.Running {
 			ws.analyzeMu.Unlock()
@@ -1071,6 +1117,10 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "当前没有待整理的记录", "state": state})
 			return
 		}
+		queueTotal := len(pending)
+		if limit > 0 && len(pending) > limit {
+			pending = pending[:limit]
+		}
 		cfg, err := journal.ReadConfig(ws.store.Root)
 		if err != nil {
 			ws.analyzeMu.Unlock()
@@ -1088,64 +1138,95 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		jobCtx, cancel := context.WithCancel(context.Background())
 		ws.analyzeCancel = cancel
 		ws.analyzeJob = webAnalyzeJob{
-			Running: true,
-			Total:   len(pending),
-			Message: fmt.Sprintf("开始整理 %d 段待处理记录…", len(pending)),
+			Running:    true,
+			Total:      len(pending),
+			QueueTotal: queueTotal,
+			Limit:      limit,
+			MaxRetries: maxRetries,
+			Message:    fmt.Sprintf("开始整理 %d 段待处理记录…", len(pending)),
 		}
 		ws.analyzeMu.Unlock()
 
-		go func(batches []journal.Batch) {
+		go func(batches []journal.Batch, retryLimit int) {
 			defer cancel()
 			stopped := false
-			circuitBroken := false
+			circuitReason := ""
+			consecutiveFailures := 0
 			for _, b := range batches {
 				if jobCtx.Err() != nil {
 					stopped = true
 					break
 				}
 				span := b.Start.Local().Format("15:04") + "–" + b.End.Local().Format("15:04")
-				ws.analyzeMu.Lock()
-				ws.analyzeJob.CurrentID = b.ID
-				ws.analyzeJob.CurrentSpan = span
-				ws.analyzeJob.Message = fmt.Sprintf("正在整理第 %d / %d 段（%s）…", ws.analyzeJob.Completed+1, len(batches), span)
-				ws.analyzeMu.Unlock()
-
-				if b.LastError != "" {
-					if rErr := ws.store.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+				var aErr error
+				for attempt := 0; attempt <= retryLimit; attempt++ {
+					if jobCtx.Err() != nil {
+						stopped = true
+						break
+					}
+					if attempt > 0 {
 						ws.analyzeMu.Lock()
-						ws.analyzeJob.Skipped++
-						ws.analyzeJob.Completed++
+						ws.analyzeJob.CurrentID = b.ID
+						ws.analyzeJob.CurrentSpan = span
+						ws.analyzeJob.CurrentAttempt = attempt
+						ws.analyzeJob.Message = fmt.Sprintf("正在整理第 %d / %d 段（%s · 重试 %d/%d）…", ws.analyzeJob.Completed+1, len(batches), span, attempt, retryLimit)
 						ws.analyzeMu.Unlock()
-						continue
+						if wErr := ws.waitAnalyzeRetry(jobCtx, attempt); wErr != nil {
+							stopped = true
+							break
+						}
+						if rErr := ws.store.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+							aErr = rErr
+							break
+						}
+					} else {
+						ws.analyzeMu.Lock()
+						ws.analyzeJob.CurrentID = b.ID
+						ws.analyzeJob.CurrentSpan = span
+						ws.analyzeJob.CurrentAttempt = 0
+						ws.analyzeJob.Message = fmt.Sprintf("正在整理第 %d / %d 段（%s）…", ws.analyzeJob.Completed+1, len(batches), span)
+						ws.analyzeMu.Unlock()
+						if b.LastError != "" {
+							if rErr := ws.store.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+								aErr = rErr
+								break
+							}
+						}
+					}
+					if ws.analyzeBatch != nil {
+						aErr = ws.analyzeBatch(jobCtx, b.ID, cfg)
+					} else {
+						aErr = ws.store.AnalyzeConfigured(jobCtx, b.ID, cfg, key, "", nil)
+					}
+					if aErr == nil || errors.Is(aErr, os.ErrNotExist) || jobCtx.Err() != nil || journal.IsSystemicFailure(aErr) {
+						break
 					}
 				}
-				var aErr error
-				if ws.analyzeBatch != nil {
-					aErr = ws.analyzeBatch(jobCtx, b.ID, cfg)
-				} else {
-					aErr = ws.store.AnalyzeConfigured(jobCtx, b.ID, cfg, key, "", nil)
+				if stopped || jobCtx.Err() != nil {
+					stopped = true
+					break
 				}
 				ws.analyzeMu.Lock()
 				ws.analyzeJob.Completed++
+				ws.analyzeJob.CurrentAttempt = 0
 				if aErr == nil {
 					ws.analyzeJob.Succeeded++
+					consecutiveFailures = 0
 					ws.invalidateReportCache()
 				} else if errors.Is(aErr, os.ErrNotExist) {
 					ws.analyzeJob.Skipped++
-				} else if jobCtx.Err() != nil {
-					stopped = true
-					ws.analyzeJob.Completed--
-					ws.analyzeMu.Unlock()
-					break
 				} else {
 					ws.analyzeJob.Failed++
 					ws.analyzeJob.LastError = analysisReason(aErr.Error())
+					consecutiveFailures++
 					if journal.IsSystemicFailure(aErr) {
-						circuitBroken = true
+						circuitReason = "systemic"
+					} else if consecutiveFailures >= maxConsecutiveAnalyzeFailures {
+						circuitReason = "consecutive"
 					}
 				}
 				ws.analyzeMu.Unlock()
-				if circuitBroken {
+				if circuitReason != "" {
 					break
 				}
 			}
@@ -1154,22 +1235,35 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			ws.analyzeJob.Running = false
 			ws.analyzeJob.CurrentID = ""
 			ws.analyzeJob.CurrentSpan = ""
+			ws.analyzeJob.CurrentAttempt = 0
 			ws.analyzeJob.FinishedAt = &now
 			ws.analyzeCancel = nil
-			if circuitBroken {
-				ws.analyzeJob.Message = fmt.Sprintf("已自动中止：模型/Agent 异常（%s），未继续无效重试剩余 %d 段；请前往「AI 与模型」检查配置", ws.analyzeJob.LastError, max(0, ws.analyzeJob.Total-ws.analyzeJob.Completed))
-			} else if stopped {
-				ws.analyzeJob.Message = fmt.Sprintf("已停止整理：完成 %d / %d 段（成功 %d，失败 %d）", ws.analyzeJob.Completed, ws.analyzeJob.Total, ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
-			} else if ws.analyzeJob.Failed > 0 {
-				ws.analyzeJob.Message = fmt.Sprintf("整理结束：成功 %d 段，失败 %d 段", ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
-			} else {
-				ws.analyzeJob.Message = fmt.Sprintf("全部整理完成：成功 %d 段", ws.analyzeJob.Succeeded)
+			remaining := max(0, ws.analyzeJob.Total-ws.analyzeJob.Completed)
+			switch circuitReason {
+			case "systemic":
+				ws.analyzeJob.Message = fmt.Sprintf("已自动中止：配置或预算异常（%s），未继续无效重试剩余 %d 段；请前往「AI 与模型」检查配置", ws.analyzeJob.LastError, remaining)
+			case "consecutive":
+				ws.analyzeJob.Message = fmt.Sprintf("已自动中止：连续 %d 段均整理失败（每段已重试 %d 次，最近原因：%s），未继续处理剩余 %d 段", maxConsecutiveAnalyzeFailures, retryLimit, ws.analyzeJob.LastError, remaining)
+			default:
+				if stopped {
+					ws.analyzeJob.Message = fmt.Sprintf("已停止整理：完成 %d / %d 段（成功 %d，失败 %d）", ws.analyzeJob.Completed, ws.analyzeJob.Total, ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+				} else if ws.analyzeJob.Failed > 0 {
+					ws.analyzeJob.Message = fmt.Sprintf("本次整理结束：成功 %d 段，失败 %d 段", ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+				} else if ws.analyzeJob.QueueTotal > ws.analyzeJob.Total {
+					ws.analyzeJob.Message = fmt.Sprintf("本次整理完成：成功 %d 段（队列中仍有剩余待整理记录，可继续点击）", ws.analyzeJob.Succeeded)
+				} else {
+					ws.analyzeJob.Message = fmt.Sprintf("全部整理完成：成功 %d 段", ws.analyzeJob.Succeeded)
+				}
 			}
 			ws.analyzeMu.Unlock()
-		}(pending)
+		}(pending, maxRetries)
 
 		state, _ := ws.buildState()
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": fmt.Sprintf("已开始后台批量整理 %d 段记录", len(pending)), "state": state})
+		startMsg := fmt.Sprintf("已开始后台批量整理 %d 段记录", len(pending))
+		if queueTotal > len(pending) {
+			startMsg = fmt.Sprintf("已开始后台批量整理（本次上限 %d / 队列共 %d 段）", len(pending), queueTotal)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": startMsg, "state": state})
 		return
 	default:
 		writeJSONError(w, http.StatusBadRequest, "不支持的整理操作")

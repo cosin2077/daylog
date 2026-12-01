@@ -182,8 +182,10 @@ func ProviderReadiness(c Config, key string) (bool, string) {
 	return false, "自动整理已关闭（未启用本机 Agent 或视觉模型）"
 }
 
-// IsSystemicFailure reports errors caused by provider configuration, missing
-// credentials, or broken agent login that will fail identically on every batch.
+// IsSystemicFailure reports hard configuration, authentication, or budget
+// errors that cannot succeed on retry and should immediately abort a batch run.
+// Transient agent/CLI failures (agent_error, cli_exit, timeout) are excluded so
+// callers can retry them per-batch and circuit-break after consecutive failures.
 func IsSystemicFailure(err error) bool {
 	if err == nil {
 		return false
@@ -191,9 +193,6 @@ func IsSystemicFailure(err error) bool {
 	msg := strings.ToLower(err.Error())
 	for _, token := range []string{
 		"no_compatible",
-		"cli_exit",
-		"agent_error",
-		"agent_failed",
 		"api key",
 		"api_key",
 		"unauthorized",

@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"daylog/internal/journal"
 	"daylog/internal/update"
@@ -256,5 +259,131 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid agent test, got %d", rec.Code)
+	}
+}
+
+func seedPendingBatches(t *testing.T, s *journal.Store, n int) []string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(s.Root, "batches"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UTC().Add(-time.Duration(n+1) * 15 * time.Minute)
+	ids := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		at := base.Add(time.Duration(i) * 15 * time.Minute)
+		b := journal.Batch{
+			ID:    journal.ID(at),
+			Start: at,
+			End:   at.Add(15 * time.Minute),
+			Frames: []journal.Frame{{
+				ID:   journal.ID(at),
+				At:   at,
+				App:  "Code",
+				File: "dummy.jpg",
+			}},
+		}
+		if err := journal.WriteJSON(filepath.Join(s.Root, "batches", b.ID+".json"), b); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+	}
+	return ids
+}
+
+func waitAnalyzeDone(t *testing.T, ws *webServer) webAnalyzeJob {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		job := ws.currentAnalyzeJob()
+		if !job.Running && job.FinishedAt != nil {
+			return job
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("analyze job did not finish: %+v", ws.currentAnalyzeJob())
+	return webAnalyzeJob{}
+}
+
+func TestWebAnalyzeLimitRetryAndCircuitBreaker(t *testing.T) {
+	// 1. Respects custom limit (e.g. 2 out of 5) and retries transient agent_error up to 3 times.
+	s := configStore(t)
+	seedPendingBatches(t, s, 5)
+
+	attemptsByID := map[string]int{}
+	ws := &webServer{
+		store:            s,
+		token:            "tok",
+		analyzeRetryWait: func(context.Context, int) error { return nil },
+		analyzeBatch: func(_ context.Context, id string, _ journal.Config) error {
+			attemptsByID[id]++
+			// First batch fails twice transiently, succeeds on 3rd attempt (retry 2/3).
+			if len(attemptsByID) == 1 && attemptsByID[id] < 3 {
+				return errors.New("claude: agent_error")
+			}
+			return nil
+		},
+	}
+	h := ws.routes()
+	req := httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":2,"max_retries":3}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start analyze failed: %d %s", rec.Code, rec.Body.String())
+	}
+	job := waitAnalyzeDone(t, ws)
+	if job.Total != 2 || job.QueueTotal != 5 || job.Succeeded != 2 || job.Failed != 0 {
+		t.Fatalf("unexpected limit/retry result: %+v", job)
+	}
+
+	// 2. Circuit-breaks after 3 consecutive batches exhaust retries (does not touch batch 4 or 5).
+	calls := 0
+	ws2 := &webServer{
+		store:            s,
+		token:            "tok",
+		analyzeRetryWait: func(context.Context, int) error { return nil },
+		analyzeBatch: func(_ context.Context, _ string, _ journal.Config) error {
+			calls++
+			return errors.New("claude: agent_error")
+		},
+	}
+	h2 := ws2.routes()
+	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
+	req.Header.Set("X-Daylog-Token", ws2.token)
+	rec = httptest.NewRecorder()
+	h2.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start analyze 2 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	job2 := waitAnalyzeDone(t, ws2)
+	if job2.Completed != 3 || job2.Failed != 3 || calls != 3*4 {
+		t.Fatalf("expected 3 consecutive failed batches (12 total calls with 3 retries each), got job=%+v calls=%d", job2, calls)
+	}
+	if !strings.Contains(job2.Message, "连续 3 段") {
+		t.Fatalf("expected consecutive circuit-break message, got %q", job2.Message)
+	}
+
+	// 3. Hard systemic failure (daily analysis budget) aborts immediately without retrying.
+	hardCalls := 0
+	ws3 := &webServer{
+		store:            s,
+		token:            "tok",
+		analyzeRetryWait: func(context.Context, int) error { return nil },
+		analyzeBatch: func(_ context.Context, _ string, _ journal.Config) error {
+			hardCalls++
+			return errors.New("daily analysis budget exhausted")
+		},
+	}
+	h3 := ws3.routes()
+	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
+	req.Header.Set("X-Daylog-Token", ws3.token)
+	rec = httptest.NewRecorder()
+	h3.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start analyze 3 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	job3 := waitAnalyzeDone(t, ws3)
+	if job3.Completed != 1 || job3.Failed != 1 || hardCalls != 1 {
+		t.Fatalf("expected immediate systemic abort on 1st call, got job=%+v calls=%d", job3, hardCalls)
 	}
 }
