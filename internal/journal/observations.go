@@ -10,17 +10,21 @@ import (
 // Transition records contain no window titles or keystrokes. Sample records
 // reference local images; repeated samples preserve time without saving JPEGs.
 func (r *Runner) observe(o Observation) error {
+	cfg := r.CurrentConfig()
 	if o.MaxGapSeconds == 0 {
 		o.MaxGapSeconds = r.observationGap
 		if o.MaxGapSeconds == 0 {
-			o.MaxGapSeconds = r.Config.MaxGapSeconds
+			o.MaxGapSeconds = cfg.MaxGapSeconds
 		}
 	}
+	var draftSnapshot Batch
+	hasDraft := false
+	r.mu.Lock()
 	if len(r.draft.Frames) > 0 {
 		// A wake after hours of sleep must not create a many-hour batch: the
 		// dated event log records the real wake, the batch closes at its bound.
 		bounded := o
-		limit := r.draft.Start.Add(time.Duration(r.Config.BatchSeconds) * time.Second)
+		limit := r.draft.Start.Add(time.Duration(cfg.BatchSeconds) * time.Second)
 		if bounded.At.After(limit) {
 			bounded.At = limit
 		}
@@ -30,7 +34,14 @@ func (r *Runner) observe(o Observation) error {
 		if bounded.At.After(r.draft.End) {
 			r.draft.End = bounded.At
 		}
-		if err := r.Store.SaveDraft(r.draft); err != nil {
+		draftSnapshot = r.draft
+		draftSnapshot.Frames = append([]Frame(nil), r.draft.Frames...)
+		draftSnapshot.Observations = append([]Observation(nil), r.draft.Observations...)
+		hasDraft = true
+	}
+	r.mu.Unlock()
+	if hasDraft {
+		if err := r.Store.SaveDraft(draftSnapshot); err != nil {
 			return err
 		}
 	}

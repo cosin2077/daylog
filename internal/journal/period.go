@@ -131,7 +131,13 @@ func PeriodBounds(period string, anchor time.Time) (time.Time, time.Time, error)
 }
 
 func (s *Store) Overview(anchor time.Time) (Overview, error) {
-	var overview Overview
+	var (
+		reports      []Report
+		pending      []Batch
+		draft        Batch
+		observations []Observation
+		config       Config
+	)
 	err := s.locked(func() error {
 		start, end, _ := PeriodBounds("month", anchor)
 		start = start.AddDate(0, -2, 0)
@@ -143,32 +149,34 @@ func (s *Store) Overview(anchor time.Time) (Overview, error) {
 		if weekEnd.After(end) {
 			end = weekEnd
 		}
-		reports, err := s.Reports(start, end)
-		if err != nil {
-			return err
+		var readErr error
+		reports, readErr = s.Reports(start, end)
+		if readErr != nil {
+			return readErr
 		}
-		pending, err := s.Pending(0)
-		if err != nil {
-			return err
+		pending, readErr = s.Pending(0)
+		if readErr != nil {
+			return readErr
 		}
-		var draft Batch
-		if err = ReadJSON(filepath.Join(s.Root, "draft.json"), &draft); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+		if readErr = ReadJSON(filepath.Join(s.Root, "draft.json"), &draft); readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return readErr
 		}
-		observations, err := s.ReadObservations(start, end)
-		if err != nil {
-			return err
+		observations, readErr = s.ReadObservations(start, end)
+		if readErr != nil {
+			return readErr
 		}
-		overview = BuildOverview(anchor, reports, pending, draft, observations...)
-		config, err := ReadConfig(s.Root)
-		if err != nil {
-			return err
-		}
-		overview.IdleAfterSeconds = config.IdleSeconds
-		overview.Theme = config.Theme
-		return nil
+		config, readErr = ReadConfig(s.Root)
+		return readErr
 	})
-	return overview, err
+	if err != nil {
+		return Overview{}, err
+	}
+	// Run CPU-heavy multi-month aggregation after releasing store.lock so
+	// daemon frame/observation writes never block behind report generation.
+	overview := BuildOverview(anchor, reports, pending, draft, observations...)
+	overview.IdleAfterSeconds = config.IdleSeconds
+	overview.Theme = config.Theme
+	return overview, nil
 }
 
 // Period summaries reuse validated activity cards; they make no model calls.

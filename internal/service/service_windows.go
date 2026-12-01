@@ -124,13 +124,26 @@ func Stop(root string) error {
 	if e != nil {
 		return nil
 	}
-	defer c.Close()
 	c.SetDeadline(time.Now().Add(3 * time.Second))
 	if e = json.NewEncoder(c).Encode(map[string]string{"op": "stop"}); e != nil {
+		c.Close()
 		return e
 	}
 	var response json.RawMessage
-	return json.NewDecoder(c).Decode(&response)
+	e = json.NewDecoder(c).Decode(&response)
+	c.Close()
+	if e != nil {
+		return e
+	}
+	// Wait briefly until the daemon exits and releases the control pipe.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if !IsLoaded(root) {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return nil
 }
 func Uninstall(home, root string) error {
 	k, e := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)

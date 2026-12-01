@@ -190,7 +190,11 @@ func (r *Runner) serve(ctx context.Context, listener net.Listener, cancel contex
 					r.draft.Observations = keptObs
 					r.lastFrame = keptFrames[len(keptFrames)-1].ID
 				}
-				if forgetRes, forgetErr := r.Store.Forget(cutoff); forgetErr != nil {
+				// Release r.mu before scanning disk so status/step never stalls behind I/O.
+				r.mu.Unlock()
+				forgetRes, forgetErr := r.Store.Forget(cutoff)
+				r.mu.Lock()
+				if forgetErr != nil {
 					err = forgetErr
 				} else {
 					r.status.LastForget = &forgetRes
@@ -221,7 +225,7 @@ func (r *Runner) serve(ctx context.Context, listener net.Listener, cancel contex
 			_ = json.NewEncoder(conn).Encode(r.snapshot())
 		}
 		conn.Close()
-		if command.Op != "status" {
+		if command.Op != "" && command.Op != "status" {
 			select {
 			case r.wake <- struct{}{}:
 			default:
@@ -348,8 +352,13 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	}
 	r.lastTick = now
 	r.noteState(now, "active", env.App)
-	if len(r.draft.Frames) > 0 && now.Sub(r.draft.Start) >= time.Duration(cfg.BatchSeconds)*time.Second {
+	r.mu.Lock()
+	shouldSeal := len(r.draft.Frames) > 0 && now.Sub(r.draft.Start) >= time.Duration(cfg.BatchSeconds)*time.Second
+	if shouldSeal {
 		r.draft.End = r.draft.Start.Add(time.Duration(cfg.BatchSeconds) * time.Second)
+	}
+	r.mu.Unlock()
+	if shouldSeal {
 		if err = r.seal(); err != nil {
 			r.setSealError(err)
 			return p.Delay
@@ -433,11 +442,14 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	if cfg.WindowID != 0 {
 		app = fmt.Sprintf("window:%d", cfg.WindowID)
 	}
-	if r.lastFrame != "" && app == r.lastApp && !VisualChanged(cfg, fp, r.lastFingerprint) {
+	r.mu.Lock()
+	lastFrame := r.lastFrame
+	r.mu.Unlock()
+	if lastFrame != "" && app == r.lastApp && !VisualChanged(cfg, fp, r.lastFingerprint) {
 		r.mu.Lock()
 		r.status.SkippedUnchanged++
 		r.mu.Unlock()
-		if err = r.observe(Observation{At: now.UTC(), App: app, FrameID: r.lastFrame, State: "sampled"}); err != nil {
+		if err = r.observe(Observation{At: now.UTC(), App: app, FrameID: lastFrame, State: "sampled"}); err != nil {
 			r.setError("observation_write_failed")
 		} else {
 			r.setError("")
@@ -452,8 +464,8 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 		return p.Delay
 	}
 	frame, err := r.Store.SaveFrame(now, app, data, cfg)
-	r.mu.Unlock()
 	if err != nil {
+		r.mu.Unlock()
 		r.setError("raw_storage_full_or_write_failed")
 		return p.Delay
 	}
@@ -471,6 +483,7 @@ func (r *Runner) step(ctx context.Context, now time.Time) time.Duration {
 	r.draft.Frames = append(r.draft.Frames, frame)
 	r.draft.End = now.UTC().Add(time.Second)
 	r.lastFrame = frame.ID
+	r.mu.Unlock()
 	if err = r.observe(Observation{At: now.UTC(), App: app, FrameID: frame.ID, State: "sampled"}); err != nil {
 		r.setError("draft_write_failed")
 		return p.Delay
@@ -495,14 +508,26 @@ func (r *Runner) setSealError(err error) {
 	}
 }
 func (r *Runner) seal() error {
+	r.mu.Lock()
 	if len(r.draft.Frames) == 0 {
+		r.mu.Unlock()
 		return nil
 	}
-	if err := r.Store.SealDraft(r.draft, r.CurrentConfig()); err != nil {
+	draftCopy := r.draft
+	draftCopy.Frames = append([]Frame(nil), r.draft.Frames...)
+	draftCopy.Observations = append([]Observation(nil), r.draft.Observations...)
+	cfg := r.Config
+	r.mu.Unlock()
+
+	if err := r.Store.SealDraft(draftCopy, cfg); err != nil {
 		return err
 	}
-	r.draft = Batch{}
-	r.lastFrame = ""
+	r.mu.Lock()
+	if r.draft.ID == draftCopy.ID {
+		r.draft = Batch{}
+		r.lastFrame = ""
+	}
+	r.mu.Unlock()
 	return nil
 }
 

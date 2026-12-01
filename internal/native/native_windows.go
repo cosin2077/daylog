@@ -21,6 +21,8 @@ var user32 = windows.NewLazySystemDLL("user32.dll")
 var gdi32 = windows.NewLazySystemDLL("gdi32.dll")
 var kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 var wtsapi32 = windows.NewLazySystemDLL("wtsapi32.dll")
+var dwmapi = windows.NewLazySystemDLL("dwmapi.dll")
+var dwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
 var foreground = user32.NewProc("GetForegroundWindow")
 var windowPID = user32.NewProc("GetWindowThreadProcessId")
 var lastInput = user32.NewProc("GetLastInputInfo")
@@ -81,17 +83,34 @@ func visitWindows(visitor func(uintptr) bool) error {
 	return nil
 }
 
+func windowCloaked(hwnd uintptr) bool {
+	const dwmwaCloaked = 14
+	var cloaked uint32
+	hr, _, _ := dwmGetWindowAttribute.Call(hwnd, dwmwaCloaked, uintptr(unsafe.Pointer(&cloaked)), unsafe.Sizeof(cloaked))
+	return hr == 0 && cloaked != 0
+}
+
 func visiblePrivacyWindows() ([]privacyWindow, error) {
 	var list []privacyWindow
 	err := visitWindows(func(hwnd uintptr) bool {
 		visible, _, _ := windowVisible.Call(hwnd)
 		minimized, _, _ := windowIconic.Call(hwnd)
-		if visible == 0 || minimized != 0 {
+		if visible == 0 || minimized != 0 || windowCloaked(hwnd) {
 			return true
 		}
 		r := struct{ Left, Top, Right, Bottom int32 }{}
 		ok, _, _ := windowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
-		list = append(list, privacyWindow{App: windowApp(hwnd), Bounds: image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom)), BoundsKnown: ok != 0})
+		bounds := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+		if ok != 0 && (bounds.Dx() <= 0 || bounds.Dy() <= 0) {
+			return true
+		}
+		app, accessDenied := windowAppInfo(hwnd)
+		if accessDenied && app == "" {
+			// Protected system/PPL window (e.g. Windows Security/Desktop shell) cannot
+			// be queried with limited rights; do not stall all user capture on it.
+			return true
+		}
+		list = append(list, privacyWindow{App: app, Bounds: bounds, BoundsKnown: ok != 0})
 		return true
 	})
 	return list, err
@@ -109,22 +128,27 @@ func inspectCapturePrivacy(region image.Rectangle, blocked []string) error {
 }
 
 func windowApp(hwnd uintptr) string {
+	app, _ := windowAppInfo(hwnd)
+	return app
+}
+
+func windowAppInfo(hwnd uintptr) (string, bool) {
 	var pid uint32
 	windowPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
-		return ""
+		return "", false
 	}
 	h, e := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if e != nil {
-		return ""
+		return "", errors.Is(e, windows.ERROR_ACCESS_DENIED)
 	}
 	defer windows.CloseHandle(h)
 	buf := make([]uint16, 32768)
 	size := uint32(len(buf))
 	if windows.QueryFullProcessImageName(h, 0, &buf[0], &size) != nil {
-		return ""
+		return "", false
 	}
-	return strings.ToLower(filepath.Base(windows.UTF16ToString(buf[:size])))
+	return strings.ToLower(filepath.Base(windows.UTF16ToString(buf[:size]))), false
 }
 
 // Never switch desktops or request access to the secure sign-in/UAC desktop.

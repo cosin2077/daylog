@@ -18,8 +18,8 @@ func (f *commandFlags) prepare(args []string) ([]string, error) {
 			break
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
-			// Allow negative relative day offsets like `daylog today -1` or `daylog today -2`.
-			if f.Name() == "today" {
+			// Allow negative relative day offsets like `daylog today -1` or `daylog report -1`.
+			if f.Name() == "today" || f.Name() == "report" {
 				if _, ok := parseNaturalDate(arg, time.Now()); ok {
 					positionals = append(positionals, arg)
 					continue

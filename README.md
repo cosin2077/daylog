@@ -8,7 +8,7 @@
 
 后台低频采样 · 本机 Agent / 本地模型整理 · 日晷复盘报告 · 开放客观 JSON 与多设备 Notion 同步
 
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?style=flat-square&logo=apple&logoColor=white)](skills/daylog/references/windows.md)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?style=flat-square&logo=apple&logoColor=white)](#快速安装)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?style=flat-square&logo=windows&logoColor=white)](skills/daylog/references/windows.md)
 [![Releases](https://img.shields.io/github/v/release/cosin2077/daylog?style=flat-square&color=47745d)](https://github.com/cosin2077/daylog/releases)
 
@@ -29,9 +29,9 @@
 | 特性 | 说明 |
 | --- | --- |
 | **极简轻量** | 单一原生二进制，零 Python / Electron / Docker 依赖；低频变化采样，锁屏、空闲、低电量与热压力自动暂停。 |
-| **零门槛模型接入** | 默认复用本机已有的 **Claude Code / Codex / Hermes**，无需额外 API Key；也支持一键接入 **Ollama / LM Studio** 100% 本地视觉模型，或任意 OpenAI-compatible 视觉 API。 |
+| **零门槛模型接入** | 默认复用本机已有的 **Claude Code / Codex / Hermes / Pi**（无工具/只读沙盒模式），也支持在控制台手动启用 **Grok / Antigravity**；或一键接入 **Ollama / LM Studio** 100% 本地视觉模型及任意 OpenAI-compatible 视觉 API。 |
 | **科学时间管理诊断** | 离线 HTML 报告内置 24 小时日晷表盘、深度专注率、主线集中度、**近 7 天个人黄金时段**、**高频干扰源定位**与可执行微调建议。 |
-| **开放客观数据源** | 本地 `~/.daylog/reports/YYYY-MM-DD.json` 与 Notion 每日页只保留客观原始活动，不固化主观评分，可直接交给任意第三方 Agent 自由分析。 |
+| **开放客观数据源** | 本地 `~/.daylog/reports/YYYYMMDD/<batch-id>.json` 与 Notion 每日页只保留客观原始活动，不固化主观评分，可直接交给任意第三方 Agent 自由分析。 |
 | **隐私默认拉满** | 默认屏蔽密码管理器（1Password / Bitwarden / KeePass / 钥匙串）与无痕浏览标题；支持**分析完即焚**、`forget` 一键擦除最近记录与无标题隐私分享卡片。 |
 | **双平台 + Notion 合并** | 原生支持 macOS 14+ 与 Windows 10/11 x64（见 [Windows 说明](skills/daylog/references/windows.md)），多台设备活动自动合并到同一 Notion 每日页。 |
 
@@ -91,7 +91,7 @@ daylog completion zsh        # 生成 zsh / bash / fish / powershell 自动补�
 - 首批日记通常约 **15 分钟**后生成，反映屏幕活动估时而非精确打卡工时。
 - `start` 幂等，退出终端不会中断记录；需要开机自启请用 `daylog start --login`。
 - 所有查询命令默认输出中文，供脚本或 Agent 解析时追加 `--json`；完整命令见 `daylog -h` 与 [命令参考](skills/daylog/references/commands.md)。
-- 默认按 `Claude → Codex → Hermes` 顺序调用本机 Agent（需支持图片；Grok / Antigravity 目前仅检测不调用）。无可用模型时截图会安全留在本地等待整理。
+- 默认按 `Claude → Codex → Hermes → Pi` 顺序调用无工具/只读沙盒本机 Agent（`Grok`、`Antigravity` 需读图工具，默认不加入自动顺序，可在 `daylog web` 或 `daylog config --agent` 中手动启用与测试）。无可用模型时截图会安全留在本地等待整理。
 
 ---
 
@@ -111,7 +111,7 @@ daylog report --period week --json     # 输出供第三方 Agent 读取的结�
   - **近 7 天个人黄金时段**：从多日记录中找出你深度产出最稳定的时间窗口；
   - **高频干扰源定位**：区分今天偶发切窗与连续多天反复打断你的「常客」；
   - **可执行微调建议**：基于个人 7 天均值给出具体到时间段的明日调整方案。
-- **客观数据与主观诊断分离**：所有时间管理诊断只在 HTML 报告展示层动态计算。**本地 JSON 日志（`~/.daylog/reports/YYYY-MM-DD.json`）与 Notion 每日页保持纯客观、结构化的原始活动记录**——你可以随时交给任意第三方 Agent 做站会草稿、周报、OKR 对齐或自定义复盘。
+- **客观数据与主观诊断分离**：所有时间管理诊断只在 HTML 报告展示层动态计算。**本地 JSON 日志（`~/.daylog/reports/YYYYMMDD/<batch-id>.json`）与 Notion 每日页保持纯客观、结构化的原始活动记录**——你可以随时交给任意第三方 Agent 做站会草稿、周报、OKR 对齐或自定义复盘。
 
 > 估时、空闲判断、邻接推断与短时切换统计口径见 [工作原理与统计口径](docs/how-it-works.md)。
 
@@ -169,7 +169,7 @@ daylog config --endpoint https://.../chat/completions --model MODEL --api-key-st
 | `batches/` · `archive/` | 待整理（上限 96 段）与已处理批次；未分析的截图不会被自动清理。 |
 | `observations/` · `usage/` | 窗口/输入状态变化与每日模型用量记录。 |
 | `logs/` | 本地诊断日志（默认 7 天、32 MiB 上限；`logs/llm/` 不含图片 Base64 与认证头）。 |
-| `config.json` · `integrations/` | 主配置与 Notion 加密凭据（迁移数据时建议整目录保留）。 |
+| `config.json` · `integrations/` | 主配置与 Notion 便携加密凭据（`credentials.enc` 与 `credentials.key` 同目录存放，迁移时建议整目录保留，请勿同步至公共网盘）。 |
 
 - **默认隐私防护**：开箱即屏蔽 1Password、Bitwarden、KeePassXC、Apple 密码/钥匙串等常见敏感应用，以及 `Incognito` / `InPrivate` / `无痕` / `隐私浏览` 等窗口标题。
 - **100% 离线方案**：配合 `daylog config --ollama <视觉模型>` 或 `--lmstudio <视觉模型>`，所有截图与分析全程不出本机。

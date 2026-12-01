@@ -167,7 +167,7 @@ func ProviderReadiness(c Config, key string) (bool, string) {
 		}
 		order := c.Agent.Order
 		if len(order) == 0 {
-			order = SupportedAgents()
+			order = DefaultAgentOrder()
 		}
 		for _, name := range order {
 			if installed[name] {
@@ -199,6 +199,8 @@ func IsSystemicFailure(err error) bool {
 		"forbidden",
 		"http_error:401",
 		"http_error:403",
+		"ai http status 401",
+		"ai http status 403",
 		"is disabled",
 		"daily analysis budget",
 	} {

@@ -315,3 +315,22 @@ func TestTimingReaderIgnoresOnlyIncompleteTail(t *testing.T) {
 		t.Fatal("malformed completed timing record silently accepted")
 	}
 }
+
+func TestReportWorkTimePreservesAppSpans(t *testing.T) {
+	at := time.Date(2026, 10, 24, 10, 0, 0, 0, time.UTC)
+	r := Report{
+		SchemaVersion: 2,
+		AppSource:     "window_server",
+		BatchID:       "20261024T100000.000000000Z",
+		Start:         at,
+		End:           at.Add(5 * time.Minute),
+		TaskObservations: []TaskObservation{
+			{At: at, App: "com.google.chrome", State: "sampled", MaxGapSeconds: 300},
+			{At: at.Add(3 * time.Minute), App: "com.google.chrome", State: "sampled", MaxGapSeconds: 300},
+		},
+	}
+	wt := ReportWorkTime([]Report{r}, at, at.Add(time.Hour))
+	if wt.AppAttributedSeconds != 180 || len(wt.AppSpans) != 1 || wt.AppSpans[0].Name != "Chrome" {
+		t.Fatalf("ReportWorkTime dropped app attribution: %+v", wt)
+	}
+}

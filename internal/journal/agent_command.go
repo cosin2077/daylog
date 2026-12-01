@@ -266,7 +266,7 @@ func isWindowsDrivePath(p string) bool {
 
 func isWindowsHelperExe(base string) bool {
 	switch base {
-	case "cmd.exe", "powershell.exe", "pwsh.exe", "sh.exe", "bash.exe", "cygpath.exe", "where.exe", "find.exe", "findstr.exe":
+	case "cmd.exe", "powershell.exe", "pwsh.exe", "sh.exe", "bash.exe", "cygpath.exe", "where.exe", "find.exe", "findstr.exe", "wscript.exe", "cscript.exe", "mshta.exe", "wsl.exe", "env.exe":
 		return true
 	}
 	return false

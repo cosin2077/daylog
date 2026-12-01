@@ -3,6 +3,7 @@ package journal
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -162,6 +163,20 @@ func TestSupportedAgentsDetectedWithoutInvocation(t *testing.T) {
 		info := found[name]
 		if !info.Installed || !info.Supported {
 			t.Fatalf("expected %s to be detected and supported without invocation, got %+v", name, info)
+		}
+		wantOptIn := name == "grok" || name == "antigravity"
+		if info.OptIn != wantOptIn {
+			t.Fatalf("unexpected OptIn for %s: got %v want %v", name, info.OptIn, wantOptIn)
+		}
+	}
+	for _, name := range DefaultAgentOrder() {
+		if IsOptInAgent(name) {
+			t.Fatalf("opt-in agent %s should not be in DefaultAgentOrder()", name)
+		}
+	}
+	for _, msg := range []string{"AI HTTP status 401", "AI HTTP status 403", "daily analysis budget exhausted"} {
+		if !IsSystemicFailure(errors.New(msg)) {
+			t.Fatalf("expected IsSystemicFailure(%q) == true", msg)
 		}
 	}
 }

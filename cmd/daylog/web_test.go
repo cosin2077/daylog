@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -32,6 +33,10 @@ func TestValidateLoopbackAddr(t *testing.T) {
 	}
 }
 
+func localReq(method, path string, body io.Reader) *http.Request {
+	return httptest.NewRequest(method, "http://127.0.0.1:17420"+path, body)
+}
+
 func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	s, err := journal.Open(filepath.Join(t.TempDir(), "data"))
 	if err != nil {
@@ -51,16 +56,26 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 
 	var savedKeychain string
 	ws := &webServer{
-		store:     s,
-		token:     "test-csrf-token-1234",
-		setSecret: func(k string) error { savedKeychain = k; return nil },
-		getSecret: func() string { return savedKeychain },
+		store:      s,
+		token:      "test-csrf-token-1234",
+		listenPort: "17420",
+		setSecret:  func(k string) error { savedKeychain = k; return nil },
+		getSecret:  func() string { return savedKeychain },
 	}
 	h := ws.routes()
 
-	// 1. Index renders HTML with CSP and CSRF token.
+	// 0. DNS rebinding / non-loopback Host header is rejected on GET endpoints.
+	for _, target := range []string{"http://evil.example:17420/", "http://evil.example:17420/api/state", "http://evil.example:17420/report", "http://127.0.0.1:9999/api/state"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for disallowed host %s, got %d", target, rec.Code)
+		}
+	}
+
+	// 1. Index renders HTML with CSP, CORP, and CSRF token.
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET / status = %d", rec.Code)
 	}
@@ -70,10 +85,13 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
 		t.Fatalf("unexpected CSP: %q", csp)
 	}
+	if corp := rec.Header().Get("Cross-Origin-Resource-Policy"); corp != "same-origin" {
+		t.Fatalf("expected CORP same-origin, got %q", corp)
+	}
 
 	// 2. GET /api/state never leaks raw API key.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/state", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/state status = %d", rec.Code)
 	}
@@ -90,7 +108,7 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 
 	// 3. POST /api/config without CSRF token is rejected.
 	body, _ := json.Marshal(webConfigSaveRequest{Config: cfg, APIKeyAction: "keep"})
-	req := httptest.NewRequest(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req := localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
@@ -98,7 +116,7 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	}
 
 	// 4. POST /api/config from non-loopback Origin is rejected.
-	req = httptest.NewRequest(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	req.Header.Set("Origin", "https://evil.example")
 	rec = httptest.NewRecorder()
@@ -107,14 +125,15 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 		t.Fatalf("expected 403 for cross-site origin, got %d", rec.Code)
 	}
 
-	// 5. POST /api/config with valid token preserves secret and saves privacy/Ollama updates.
+	// 5. POST /api/config preserves secret, locks Update.Source, and saves privacy updates.
 	nextCfg := cfg
 	nextCfg.DeleteAfterAnalysis = true
 	nextCfg.BlockedApps = []string{"com.1password.1password", "com.1password.1password"}
 	nextCfg.BlockedTitleKeywords = []string{"无痕", "Incognito"}
 	nextCfg.AI.APIKey = "" // UI never holds raw key
+	nextCfg.Update.Source = "/etc/passwd"
 	body, _ = json.Marshal(webConfigSaveRequest{Config: nextCfg, APIKeyAction: "keep"})
-	req = httptest.NewRequest(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	req.Header.Set("Origin", "http://127.0.0.1:17420")
 	rec = httptest.NewRecorder()
@@ -129,13 +148,16 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if reloaded.AI.APIKey != "sk-super-secret-value" {
 		t.Fatalf("expected existing API key preserved, got %q", reloaded.AI.APIKey)
 	}
+	if reloaded.Update.Source != journal.DefaultUpdateSource {
+		t.Fatalf("Web API mutated update.source to %q", reloaded.Update.Source)
+	}
 	if !reloaded.DeleteAfterAnalysis || len(reloaded.BlockedApps) != 1 || len(reloaded.BlockedTitleKeywords) != 2 {
 		t.Fatalf("privacy fields not saved cleanly: %+v", reloaded)
 	}
 
 	// 6. POST /api/config set_keychain saves secret via callback and clears plain config key.
 	body, _ = json.Marshal(webConfigSaveRequest{Config: reloaded, APIKeyAction: "set_keychain", APIKey: "sk-keychain-999"})
-	req = httptest.NewRequest(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -150,17 +172,30 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 		t.Fatalf("expected plain api_key cleared after keychain save, got %q", reloaded.AI.APIKey)
 	}
 
-	// 7. POST /api/forget works and validates bounds.
-	req = httptest.NewRequest(http.MethodPost, "/api/forget", strings.NewReader(`{"minutes":15}`))
+	// 7. POST /api/forget works, validates bounds, and evicts in-memory frameCache & reportHTML.
+	ws.cacheMu.Lock()
+	ws.frameCache = map[string][]byte{"cached-frame:thumb": []byte("jpeg-bytes")}
+	ws.reportStamp = "stale-stamp"
+	ws.reportHTML = []byte("<html>stale</html>")
+	ws.cacheMu.Unlock()
+
+	req = localReq(http.MethodPost, "/api/forget", strings.NewReader(`{"minutes":15}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 forget, got %d: %s", rec.Code, rec.Body.String())
 	}
+	ws.cacheMu.Lock()
+	leakedFrameCache := len(ws.frameCache)
+	leakedReportHTML := len(ws.reportHTML)
+	ws.cacheMu.Unlock()
+	if leakedFrameCache != 0 || leakedReportHTML != 0 {
+		t.Fatalf("forget did not evict in-memory caches: frames=%d report=%d", leakedFrameCache, leakedReportHTML)
+	}
 
 	// 8. POST /api/notion requires token on initial setup and rejects invalid input cleanly.
-	req = httptest.NewRequest(http.MethodPost, "/api/notion", strings.NewReader(`{"page":"https://www.notion.so/0123456789abcdef0123456789abcdef","timezone":"Asia/Shanghai"}`))
+	req = localReq(http.MethodPost, "/api/notion", strings.NewReader(`{"page":"https://www.notion.so/0123456789abcdef0123456789abcdef","timezone":"Asia/Shanghai"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -168,20 +203,20 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 		t.Fatalf("expected 400 requiring Notion API Token, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 9. GET /report returns lightweight HTML with lazy-frame CSP, and /api/frame/ rejects traversal.
+	// 9. GET /report returns lightweight HTML with HTTP CSP header, and /api/frame/ rejects traversal.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/report", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "img-src 'self' data:") {
-		t.Fatalf("GET /report failed or missing live CSP: %d", rec.Code)
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/report", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "img-src 'self' data:") || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "img-src 'self' data:") {
+		t.Fatalf("GET /report failed or missing live CSP: %d %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/frame/invalid-frame-id", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/frame/invalid-frame-id", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for invalid frame id, got %d", rec.Code)
 	}
 
 	// 10. POST /api/theme persists default theme to config.json and propagates to /report.
-	req = httptest.NewRequest(http.MethodPost, "/api/theme", strings.NewReader(`{"theme":"light"}`))
+	req = localReq(http.MethodPost, "/api/theme", strings.NewReader(`{"theme":"light"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -193,13 +228,13 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 		t.Fatalf("theme was not persisted to config.json: %+v %v", cfgAfterTheme.Theme, err)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/report", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/report", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"theme":"light"`) {
 		t.Fatalf("GET /report did not reflect saved light theme: %d", rec.Code)
 	}
 
 	// 11. POST /api/notion/check reports missing token cleanly as structured checklist items.
-	req = httptest.NewRequest(http.MethodPost, "/api/notion/check", strings.NewReader(`{}`))
+	req = localReq(http.MethodPost, "/api/notion/check", strings.NewReader(`{}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -214,14 +249,14 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	ws.applyUpdate = func(_ context.Context, _ string) (updateResult, error) {
 		return updateResult{Check: update.Check{Current: version, Available: "0.99.0", Upgrade: true}, Restarted: true}, nil
 	}
-	req = httptest.NewRequest(http.MethodPost, "/api/update", strings.NewReader(`{"action":"check"}`))
+	req = localReq(http.MethodPost, "/api/update", strings.NewReader(`{"action":"check"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"upgrade_available":true`) {
 		t.Fatalf("unexpected update check response: %d %s", rec.Code, rec.Body.String())
 	}
-	req = httptest.NewRequest(http.MethodPost, "/api/update", strings.NewReader(`{"action":"install"}`))
+	req = localReq(http.MethodPost, "/api/update", strings.NewReader(`{"action":"install"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -230,14 +265,14 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	}
 
 	// 13. POST /api/analyze handles empty queue and stop cleanly.
-	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start"}`))
+	req = localReq(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "没有待整理的记录") {
 		t.Fatalf("unexpected empty analyze response: %d %s", rec.Code, rec.Body.String())
 	}
-	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"stop"}`))
+	req = localReq(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"stop"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -246,14 +281,14 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	}
 
 	// 14. POST /api/usage/reset and POST /api/agent/test validate inputs cleanly.
-	req = httptest.NewRequest(http.MethodPost, "/api/usage/reset", strings.NewReader(`{}`))
+	req = localReq(http.MethodPost, "/api/usage/reset", strings.NewReader(`{}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unexpected usage reset response: %d %s", rec.Code, rec.Body.String())
 	}
-	req = httptest.NewRequest(http.MethodPost, "/api/agent/test", strings.NewReader(`{"agent":"unknown"}`))
+	req = localReq(http.MethodPost, "/api/agent/test", strings.NewReader(`{"agent":"unknown"}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -324,7 +359,7 @@ func TestWebAnalyzeLimitRetryAndCircuitBreaker(t *testing.T) {
 		},
 	}
 	h := ws.routes()
-	req := httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":2,"max_retries":3}`))
+	req := localReq(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":2,"max_retries":3}`))
 	req.Header.Set("X-Daylog-Token", ws.token)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -348,7 +383,7 @@ func TestWebAnalyzeLimitRetryAndCircuitBreaker(t *testing.T) {
 		},
 	}
 	h2 := ws2.routes()
-	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
+	req = localReq(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
 	req.Header.Set("X-Daylog-Token", ws2.token)
 	rec = httptest.NewRecorder()
 	h2.ServeHTTP(rec, req)
@@ -375,7 +410,7 @@ func TestWebAnalyzeLimitRetryAndCircuitBreaker(t *testing.T) {
 		},
 	}
 	h3 := ws3.routes()
-	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
+	req = localReq(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start","limit":5,"max_retries":3}`))
 	req.Header.Set("X-Daylog-Token", ws3.token)
 	rec = httptest.NewRecorder()
 	h3.ServeHTTP(rec, req)
@@ -385,5 +420,23 @@ func TestWebAnalyzeLimitRetryAndCircuitBreaker(t *testing.T) {
 	job3 := waitAnalyzeDone(t, ws3)
 	if job3.Completed != 1 || job3.Failed != 1 || hardCalls != 1 {
 		t.Fatalf("expected immediate systemic abort on 1st call, got job=%+v calls=%d", job3, hardCalls)
+	}
+}
+
+func TestExplainErrorPreservesActionableMessages(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"Daylog is not running", "未运行"},
+		{"analysis paused by power policy; --allow-battery explicitly overrides it", "--allow-battery"},
+		{"endpoint requires HTTPS, except loopback local models", "HTTPS"},
+		{"limit must be 1..256", "1–256"},
+	}
+	for _, tc := range cases {
+		got := explainError(errors.New(tc.in)).Error()
+		if !strings.Contains(got, tc.want) {
+			t.Fatalf("explainError(%q) = %q, want substring %q", tc.in, got, tc.want)
+		}
 	}
 }

@@ -20,12 +20,14 @@ import (
 	"golang.org/x/term"
 )
 
-const notionHelp = `daylog notion setup [--page Notion页面链接] [--database 已有Daylog库链接] [--device 设备名] [--token-stdin] [--timezone Asia/Shanghai] [--since YYYY-MM-DD]
-daylog notion status [--json]
-daylog notion check [--json]
-daylog notion schedule [--times 12:00,16:00,18:00,20:00,22:00] [--json]
-daylog notion sync [--date YYYY-MM-DD | --yes] [--dry-run] [--retry-uncertain] [--json]
-daylog notion disable [--json]
+const notionHelp = `Daylog — Notion 自动同步
+
+  daylog notion setup [--page Notion页面链接] [--database 已有Daylog库链接] [--device 设备名] [--token-stdin] [--timezone Asia/Shanghai] [--since YYYY-MM-DD] [--retry-uncertain] [--json]
+  daylog notion status [--json]
+  daylog notion check [--json]
+  daylog notion schedule [--times 12:00,16:00,18:00,20:00,22:00] [--json]
+  daylog notion sync [--date YYYY-MM-DD | --yes] [--dry-run] [--retry-uncertain] [--json]
+  daylog notion disable [--json]
 
 setup 隐藏输入 Token，在目标页下建立一个 Daylog 数据库，每天一页；只有名称、日期、状态三个字段。--database 可指定已有的兼容库，多设备共用同一库时会按时间交叉合并到同一页，默认用本机主机名区分设备（也可用 --device 指定）。
 Token 加密保存在 ~/.daylog/integrations/credentials.enc，密钥为同目录 credentials.key；两者权限均限制为当前用户，整个 ~/.daylog 可随备份/迁移移动。旧系统凭据在首次读取时成功迁入加密文件后才删除。脚本请用 --token-stdin 并指定 --page。
@@ -138,7 +140,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		if err != nil {
 			return err
 		}
-		message := fmt.Sprintf("Notion 自动同步：%t · 时区 %s · 每天 00:00 同步前一天\n目标页面：https://www.notion.so/%s\n已记录 %d 个日期的同步状态；用 --json 查看每个日期的成功、失败与下次重试时间。", settings.Enabled && settings.Layout == notion.DailyLayout, settings.Timezone, settings.ParentPage, len(state.Days))
+		message := fmt.Sprintf("Notion 自动同步：%s · 时区 %s · 每天 00:00 同步前一天\n目标页面：https://www.notion.so/%s\n已记录 %d 个日期的同步状态；用 --json 查看每个日期的成功、失败与下次重试时间。", enabled(settings.Enabled && settings.Layout == notion.DailyLayout), settings.Timezone, settings.ParentPage, len(state.Days))
 		if settings.DeviceName != "" {
 			message += "\n设备名称：" + settings.DeviceName
 		}

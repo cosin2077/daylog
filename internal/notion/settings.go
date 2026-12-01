@@ -233,5 +233,5 @@ func SystemTimezone() string {
 			}
 		}
 	}
-	return ""
+	return platformSystemTimezone()
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -44,9 +45,10 @@ const webHelp = `Daylog — 本地可视化配置控制台
 `
 
 type webServer struct {
-	store         *journal.Store
-	token         string
-	setSecret     func(string) error
+	store            *journal.Store
+	token            string
+	listenPort       string
+	setSecret        func(string) error
 	getSecret     func() string
 	inspectUpdate    func(context.Context, string, string) (update.Check, error)
 	applyUpdate      func(context.Context, string) (updateResult, error)
@@ -193,11 +195,13 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 	if err != nil {
 		return err
 	}
+	_, listenPort, _ := net.SplitHostPort(ln.Addr().String())
 	ws := &webServer{
-		store:     s,
-		token:     token,
-		setSecret: native.SetSecret,
-		getSecret: native.Secret,
+		store:      s,
+		token:      token,
+		listenPort: listenPort,
+		setSecret:  native.SetSecret,
+		getSecret:  native.Secret,
 	}
 	defer ws.stopAnalyzeJob()
 	srv := &http.Server{
@@ -270,7 +274,7 @@ func (ws *webServer) routes() http.Handler {
 	mux.HandleFunc("/api/notion", ws.withCSRF(ws.handleSaveNotion))
 	mux.HandleFunc("/api/notion/check", ws.withCSRF(ws.handleCheckNotion))
 	mux.HandleFunc("/api/update", ws.withCSRF(ws.handleUpdate))
-	return ws.securityHeaders(mux)
+	return ws.securityHeaders(ws.requireLoopbackHost(mux))
 }
 
 func (ws *webServer) securityHeaders(next http.Handler) http.Handler {
@@ -278,6 +282,31 @@ func (ws *webServer) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (ws *webServer) requireLoopbackHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hostHeader := strings.TrimSpace(r.Host)
+		if hostHeader == "" {
+			writeJSONError(w, http.StatusForbidden, "拒绝无效的 Host 请求")
+			return
+		}
+		host, port, err := net.SplitHostPort(hostHeader)
+		if err != nil {
+			host = strings.Trim(hostHeader, "[]")
+			port = ""
+		}
+		if !isLoopbackHost(host) {
+			writeJSONError(w, http.StatusForbidden, "仅允许通过本机回环地址访问 Daylog 控制台")
+			return
+		}
+		if ws.listenPort != "" && port != ws.listenPort {
+			writeJSONError(w, http.StatusForbidden, "请求端口与控制台监听端口不匹配")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -290,8 +319,12 @@ func (ws *webServer) withCSRF(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			if err != nil || !isLoopbackHost(u.Hostname()) {
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopbackHost(u.Hostname()) {
 				writeJSONError(w, http.StatusForbidden, "拒绝跨站来源请求")
+				return
+			}
+			if ws.listenPort != "" && u.Port() != ws.listenPort {
+				writeJSONError(w, http.StatusForbidden, "拒绝跨端口来源请求")
 				return
 			}
 		}
@@ -325,7 +358,7 @@ func (ws *webServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'")
 	page := strings.Replace(webHTMLTemplate, "__DAYLOG_CSRF__", ws.token, 1)
-	page = strings.Replace(page, "__DAYLOG_VERSION__", version, 1)
+	page = strings.Replace(page, "__DAYLOG_VERSION__", html.EscapeString(version), 1)
 	_, _ = io.WriteString(w, page)
 }
 
@@ -362,6 +395,8 @@ func (ws *webServer) reportCacheStamp(now time.Time) string {
 	return fmt.Sprintf("%s:%d:%d", day, count, newest)
 }
 
+const liveReportCSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+
 func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -376,6 +411,7 @@ func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 			ws.cacheMu.Unlock()
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Security-Policy", liveReportCSP)
 			_, _ = w.Write(cached)
 			return
 		}
@@ -395,8 +431,13 @@ func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// In live web mode, allow same-origin lazy-loaded /api/frame/ thumbnails while keeping strict CSP.
-	html := strings.Replace(string(data), "img-src data:", "img-src 'self' data:", 1)
-	rendered := []byte(html)
+	renderedHTML := strings.Replace(
+		string(data),
+		`content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;`,
+		`content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:;`,
+		1,
+	)
+	rendered := []byte(renderedHTML)
 
 	ws.cacheMu.Lock()
 	ws.reportStamp = stamp
@@ -405,6 +446,7 @@ func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", liveReportCSP)
 	_, _ = w.Write(rendered)
 }
 
@@ -427,7 +469,7 @@ func (ws *webServer) handleFrame(w http.ResponseWriter, r *http.Request) {
 		if cached, ok := ws.frameCache[cacheKey]; ok {
 			ws.cacheMu.Unlock()
 			w.Header().Set("Content-Type", "image/jpeg")
-			w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+			w.Header().Set("Cache-Control", "private, no-store")
 			_, _ = w.Write(cached)
 			return
 		}
@@ -451,7 +493,7 @@ func (ws *webServer) handleFrame(w http.ResponseWriter, r *http.Request) {
 	ws.cacheMu.Unlock()
 
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write(jpegBytes)
 }
 
@@ -659,9 +701,8 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	next.BlockedApps = cleanStringList(next.BlockedApps)
 	next.BlockedTitleKeywords = cleanStringList(next.BlockedTitleKeywords)
 	next.AI.FallbackModels = cleanStringList(next.AI.FallbackModels)
-	if next.Update.Source == "" {
-		next.Update.Source = current.Update.Source
-	}
+	// Never allow the local web UI to change the update feed URL.
+	next.Update.Source = current.Update.Source
 	if next.Theme == "" {
 		next.Theme = current.Theme
 	}
@@ -814,6 +855,8 @@ func (ws *webServer) handleForget(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	ws.invalidateAllCaches()
+	ws.invalidateAllCaches()
 	state, _ := ws.buildState()
 	msg := fmt.Sprintf("已清理最近 %d 分钟：删除截图 %d 张、待整理批次 %d 段、日记 %d 份、诊断日志 %d 条。",
 		req.Minutes, res.DeletedFrames, res.DeletedBatches, res.DeletedReports, res.ClearedLogs)
@@ -1274,6 +1317,14 @@ func (ws *webServer) invalidateReportCache() {
 	ws.cacheMu.Lock()
 	ws.reportStamp = ""
 	ws.reportHTML = nil
+	ws.cacheMu.Unlock()
+}
+
+func (ws *webServer) invalidateAllCaches() {
+	ws.cacheMu.Lock()
+	ws.reportStamp = ""
+	ws.reportHTML = nil
+	ws.frameCache = nil
 	ws.cacheMu.Unlock()
 }
 

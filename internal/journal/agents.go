@@ -27,17 +27,36 @@ type AgentInfo struct {
 	Path      string `json:"path,omitempty"`
 	Installed bool   `json:"installed"`
 	Supported bool   `json:"supported"`
+	OptIn     bool   `json:"opt_in,omitempty"`
 	Reason    string `json:"reason"`
 }
 
-var supportedAgentNames = []string{"claude", "codex", "hermes", "grok", "antigravity", "pi"}
+// defaultAgentOrder contains only tool-free / read-only sandboxed agents that
+// are safe to run automatically on arbitrary screen captures.
+var defaultAgentOrder = []string{"claude", "codex", "hermes", "pi"}
 
-// SupportedAgents returns a fresh slice of all supported local CLI agent names
-// in their default priority order.
+// supportedAgentNames includes both default auto-run agents and opt-in agents
+// (grok, antigravity) that require a file-reading tool to inspect screenshots.
+var supportedAgentNames = []string{"claude", "codex", "hermes", "pi", "grok", "antigravity"}
+
+// DefaultAgentOrder returns a fresh slice of default auto-invoked agent names.
+func DefaultAgentOrder() []string {
+	out := make([]string, len(defaultAgentOrder))
+	copy(out, defaultAgentOrder)
+	return out
+}
+
+// SupportedAgents returns a fresh slice of all supported local CLI agent names.
 func SupportedAgents() []string {
 	out := make([]string, len(supportedAgentNames))
 	copy(out, supportedAgentNames)
 	return out
+}
+
+// IsOptInAgent reports whether name requires explicit user opt-in because it
+// uses a file-read tool to inspect local screenshots.
+func IsOptInAgent(name string) bool {
+	return name == "grok" || name == "antigravity"
 }
 
 // IsSupportedAgent reports whether name is a supported local CLI agent.
@@ -53,7 +72,7 @@ func IsSupportedAgent(name string) bool {
 func Agents() []AgentInfo {
 	out := []AgentInfo{}
 	for _, name := range supportedAgentNames {
-		info := AgentInfo{Name: name, Reason: "not_installed"}
+		info := AgentInfo{Name: name, OptIn: IsOptInAgent(name), Reason: "not_installed"}
 		path, err := agentPath(name)
 		if err == nil {
 			info.Path = path
@@ -146,13 +165,7 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 			}
 		}
 	}
-	extraPath := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin")}
-	if platform.IsWindows {
-		extraPath = append(extraPath, filepath.Join(os.Getenv("APPDATA"), "npm"), filepath.Join(home, "scoop", "shims"))
-	} else {
-		extraPath = append(extraPath, "/opt/homebrew/bin", "/usr/local/bin")
-	}
-	cmd.Env = append(env, "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+strings.Join(extraPath, string(os.PathListSeparator)))
+	cmd.Env = mergeEnvPath(env, extraAgentPathDirs(home))
 	if len(input) > 0 {
 		cmd.Stdin = bytes.NewReader(input)
 	}
@@ -166,12 +179,14 @@ func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTest
 	callErr := platform.RunProcess(cmd)
 	res.ElapsedMS = time.Since(started).Milliseconds()
 
+	secrets := environmentSecrets(env)
 	outText := strings.TrimSpace(string(stdout.Bytes()))
 	errText := strings.TrimSpace(stderr.String())
 	excerpt := firstMeaningfulLine(errText)
 	if excerpt == "" {
 		excerpt = firstMeaningfulLine(outText)
 	}
+	excerpt = redact(excerpt, secrets)
 	if runes := []rune(excerpt); len(runes) > 180 {
 		excerpt = string(runes[:180]) + "…"
 	}
@@ -217,6 +232,61 @@ func agentBinaryCandidates(name string) []string {
 	return []string{name}
 }
 
+func extraAgentPathDirs(home string) []string {
+	var dirs []string
+	if home != "" {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin"))
+	}
+	if platform.IsWindows {
+		if appData := strings.TrimSpace(os.Getenv("APPDATA")); appData != "" {
+			dirs = append(dirs, filepath.Join(appData, "npm"))
+		}
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, "scoop", "shims"))
+		}
+		if localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localAppData != "" {
+			dirs = append(dirs, filepath.Join(localAppData, "Programs"), filepath.Join(localAppData, "Microsoft", "WinGet", "Links"))
+		}
+	} else {
+		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	}
+	return dirs
+}
+
+func mergeEnvPath(env []string, extra []string) []string {
+	if len(extra) == 0 {
+		return env
+	}
+	sep := string(os.PathListSeparator)
+	suffix := strings.Join(extra, sep)
+	out := make([]string, 0, len(env)+1)
+	found := false
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if ok && strings.EqualFold(k, "PATH") {
+			if !found {
+				if v != "" {
+					out = append(out, k+"="+v+sep+suffix)
+				} else {
+					out = append(out, k+"="+suffix)
+				}
+				found = true
+			}
+			continue
+		}
+		out = append(out, kv)
+	}
+	if !found {
+		base := os.Getenv("PATH")
+		if base != "" {
+			out = append(out, "PATH="+base+sep+suffix)
+		} else {
+			out = append(out, "PATH="+suffix)
+		}
+	}
+	return out
+}
+
 func agentPath(name string) (string, error) {
 	candidates := agentBinaryCandidates(name)
 	if override, ok := os.LookupEnv("DAYLOG_AGENT_SEARCH_PATH"); ok {
@@ -236,7 +306,7 @@ func agentPath(name string) (string, error) {
 	}
 	home, _ := os.UserHomeDir()
 	for _, cand := range candidates {
-		for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin"), "/opt/homebrew/bin", "/usr/local/bin"} {
+		for _, dir := range extraAgentPathDirs(home) {
 			if path, err := findAgentInDir(dir, cand); err == nil {
 				return path, nil
 			}
@@ -351,7 +421,7 @@ func runAgent(ctx context.Context, name, path, dir string, b Batch, images []str
 		if err := os.WriteFile(promptFile, []byte(grokPrompt), 0600); err != nil {
 			return trace, err
 		}
-		args = []string{"--prompt-file", promptFile, "--output-format", "json", "--cwd", dir, "--always-approve", "--max-turns", "4", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--system-prompt-override", "你是屏幕活动证据整理器。先读取指定路径的截图拼图，再只根据截图和元数据返回指定结构的 JSON。"}
+		args = []string{"--prompt-file", promptFile, "--output-format", "json", "--cwd", dir, "--always-approve", "--max-turns", "4", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--tools", "read_file", "--system-prompt-override", "你是屏幕活动证据整理器。先读取指定路径的截图拼图，再只根据截图和元数据返回指定结构的 JSON。"}
 		if effort != "" && effort != "inherit" {
 			args = append(args, "--reasoning-effort", effort)
 		}
@@ -404,18 +474,12 @@ func runAgent(ctx context.Context, name, path, dir string, b Batch, images []str
 		credentialNames := codexCredentialNames(env)
 		for _, pair := range env {
 			k, v, ok := strings.Cut(pair, "=")
-			if ok && credentialNames[k] {
+			if ok && (credentialNames[k] || credentialNames[strings.ToUpper(k)]) {
 				trace.secrets = append(trace.secrets, v)
 			}
 		}
 	}
-	extraPath := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin")}
-	if platform.IsWindows {
-		extraPath = append(extraPath, filepath.Join(os.Getenv("APPDATA"), "npm"), filepath.Join(home, "scoop", "shims"))
-	} else {
-		extraPath = append(extraPath, "/opt/homebrew/bin", "/usr/local/bin")
-	}
-	cmd.Env = append(env, "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+strings.Join(extraPath, string(os.PathListSeparator)))
+	cmd.Env = mergeEnvPath(env, extraAgentPathDirs(home))
 	cmd.Stdin = bytes.NewReader(input)
 	cmd.WaitDelay = 2 * time.Second
 	stdout := &cappedBuffer{max: 2 << 20}
@@ -620,11 +684,18 @@ func contactSheet(paths []string, target string) error {
 		if err != nil {
 			return err
 		}
-		height := im.Bounds().Dy() * width / im.Bounds().Dx()
+		bounds := im.Bounds()
+		if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
+			return errors.New("invalid empty image")
+		}
+		height := max(1, bounds.Dy()*width/bounds.Dx())
 		if height > maxHeight {
 			maxHeight = height
 		}
 		images = append(images, im)
+	}
+	if maxHeight <= 0 {
+		maxHeight = 1
 	}
 	if maxHeight > 960 {
 		maxHeight = 960
@@ -642,11 +713,11 @@ func contactSheet(paths []string, target string) error {
 	}
 	for i, im := range images {
 		bounds := im.Bounds()
-		h := bounds.Dy() * width / bounds.Dx()
+		h := max(1, bounds.Dy()*width/bounds.Dx())
 		w := width
 		if h > maxHeight {
 			h = maxHeight
-			w = bounds.Dx() * h / bounds.Dy()
+			w = max(1, bounds.Dx()*h/bounds.Dy())
 		}
 		x0 := (i % cols) * width
 		y0 := (i / cols) * maxHeight

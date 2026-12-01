@@ -19,6 +19,7 @@ import (
 type updateResult struct {
 	Check      update.Check
 	WasRunning bool
+	WasPaused  bool
 	WasService bool
 	Restarted  bool
 }
@@ -55,6 +56,7 @@ func performAppUpdate(ctx context.Context, s *journal.Store, source string, forc
 			return err
 		}
 		res.WasRunning = true
+		res.WasPaused = previous.Paused
 		previousRuntime = previous
 		return stopRuntime(ctx, s.Root)
 	}, func() error {
@@ -416,7 +418,11 @@ func ensurePermission(ctx context.Context, root string) error {
 	if err != nil || env.Permission {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "首次使用需要 macOS 录屏授权。请在系统设置中开启 Daylog；完成后会自动继续。")
+	if platform.IsWindows {
+		fmt.Fprintln(os.Stderr, "当前无法访问桌面截屏，请检查系统屏幕捕获或安全软件权限；完成后会自动继续。")
+	} else {
+		fmt.Fprintln(os.Stderr, "首次使用需要 macOS 录屏授权。请在系统设置中开启 Daylog；完成后会自动继续。")
+	}
 	if handled, _, err := nativeAppResult(ctx, root, []string{"permission", "--json"}); err != nil {
 		return err
 	} else if !handled {

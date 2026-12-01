@@ -6,7 +6,9 @@ ui-reference
 .DS_Store
 
 *.p12
-
+*.pem
+*.key
 *.keychain-db
-
+.env
+.env.*
 private-key.pem

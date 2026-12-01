@@ -32,9 +32,9 @@ type AnalysisLog struct {
 }
 
 var credentialText = regexp.MustCompile(`(?i)(authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password|token)["']?\s*[:=]\s*["']?[^\s,"'}]+`)
-var urlCredentials = regexp.MustCompile(`(https?://)[^\s/@]+:[^\s/@]+@`)
+var urlCredentials = regexp.MustCompile(`((?:https?|socks[45]h?)://)[^\s/@]+:[^\s/@]+@`)
 var bearerText = regexp.MustCompile(`(?i)bearer\s+[^\s,"'}]+`)
-var prefixedKey = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)`)
+var prefixedKey = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|ntn_[A-Za-z0-9_]+|secret_[A-Za-z0-9_]{12,}|xai-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16}|gsk_[A-Za-z0-9_]{12,})`)
 var imageDataPattern = regexp.MustCompile(`data:image/[^;\s]+;base64,[A-Za-z0-9+/=]+`)
 var largeBase64 = regexp.MustCompile(`[A-Za-z0-9+/]{512,}={0,2}`)
 
@@ -56,7 +56,7 @@ func environmentSecrets(env []string) []string {
 	for _, pair := range env {
 		name, value, ok := strings.Cut(pair, "=")
 		name = strings.ToUpper(name)
-		if ok && (strings.Contains(name, "KEY") || strings.Contains(name, "TOKEN") || strings.Contains(name, "SECRET") || strings.Contains(name, "PASSWORD")) && len(value) >= 6 {
+		if ok && (strings.Contains(name, "KEY") || strings.Contains(name, "TOKEN") || strings.Contains(name, "SECRET") || strings.Contains(name, "PASSWORD") || strings.Contains(name, "AUTH") || strings.Contains(name, "CREDENTIAL") || strings.Contains(name, "COOKIE")) && len(value) >= 6 {
 			secrets = append(secrets, value)
 		}
 	}

@@ -188,12 +188,13 @@ int dg_secret_set(const char *value) {
 char *dg_secret_get(void) {
     @autoreleasepool {
         NSMutableDictionary *query=[secretQuery() mutableCopy];query[(__bridge id)kSecReturnData]=@YES;
+        LAContext *auth=[LAContext new];auth.interactionNotAllowed=YES;query[(__bridge id)kSecUseAuthenticationContext]=auth;
         CFTypeRef value=NULL;if(SecItemCopyMatching((__bridge CFDictionaryRef)query,&value)!=errSecSuccess)return NULL;
         NSData *data=CFBridgingRelease(value);char *out=malloc(data.length+1);if(!out)return NULL;
         memcpy(out,data.bytes,data.length);out[data.length]=0;return out;
     }
 }
-int dg_secret_delete(void){OSStatus status=SecItemDelete((__bridge CFDictionaryRef)secretQuery());return status==errSecSuccess||status==errSecItemNotFound?0:1;}
+int dg_secret_delete(void){@autoreleasepool{OSStatus status=SecItemDelete((__bridge CFDictionaryRef)secretQuery());return status==errSecSuccess||status==errSecItemNotFound?0:1;}}
 
 static NSDictionary *namedSecretQuery(const char *name){return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"io.daylog.agent.integrations",(__bridge id)kSecAttrAccount:[NSString stringWithUTF8String:name]};}
 int dg_named_secret_set(const char *name,const char *value) {
@@ -213,4 +214,4 @@ char *dg_named_secret_get(const char *name) {
         memcpy(out,data.bytes,data.length);out[data.length]=0;return out;
     }
 }
-int dg_named_secret_delete(const char *name){OSStatus status=SecItemDelete((__bridge CFDictionaryRef)namedSecretQuery(name));return status==errSecSuccess||status==errSecItemNotFound?0:1;}
+int dg_named_secret_delete(const char *name){@autoreleasepool{OSStatus status=SecItemDelete((__bridge CFDictionaryRef)namedSecretQuery(name));return status==errSecSuccess||status==errSecItemNotFound?0:1;}}

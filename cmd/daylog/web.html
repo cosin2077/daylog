@@ -398,7 +398,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .check-head.ok{color:var(--accent)}
 .check-head.err{color:var(--danger)}
 .check-list{display:grid;gap:8px}
-.check-item{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.check-item{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line);font-size:13px}
 .check-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
 .check-dot.ok{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .check-dot.warn{background:var(--solar);box-shadow:0 0 0 3px var(--solar-soft)}
@@ -416,12 +416,18 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .analyze-fill.done{background:var(--accent)}
 .analyze-err{margin-top:7px;font-size:12px;color:var(--danger);line-height:1.45}
 .agent-row-wrap{display:flex;flex-direction:column;gap:6px}
+.agent-row{flex-wrap:wrap;gap:10px}
+.agent-optin-badge{font-size:11px;padding:2px 7px;border-radius:999px;background:var(--solar-soft);color:var(--solar);border:1px solid rgba(240,185,91,.35);white-space:nowrap}
+.agent-row.is-disabled{opacity:.72;border-style:dashed}
 .agent-test-msg{font-size:12px;line-height:1.45;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);word-break:break-word}
 .agent-test-msg.ok{color:var(--accent);border-color:rgba(56,189,148,.35)}
 .agent-test-msg.err{color:var(--danger);border-color:rgba(248,113,113,.35)}
-.warn-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:16px;background:var(--solar-soft);border:1px solid rgba(240,185,91,.45);color:var(--ink)}
+.warn-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:16px;background:var(--solar-soft);border:1px solid rgba(240,185,91,.45);color:var(--ink)}
 .warn-banner-title{font-size:14px;font-weight:680;color:var(--solar);margin-bottom:2px}
 .warn-banner-desc{font-size:13px;color:var(--muted);line-height:1.5}
+.btn:focus-visible,.nav-item:focus-visible,.choice:focus-visible,.seg button:focus-visible,.quick-chip:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.switch input:focus-visible + .slider{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:480px){.toast-wrap{left:14px;right:14px;max-width:none}}
 </style>
 </head>
 <body>
@@ -600,7 +606,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
             <span class="choice-name">本机 Agent（默认）</span>
             <span class="choice-badge">免配 API</span>
           </div>
-          <p class="choice-desc">自动调用本机已安装的 Claude Code / Codex / Hermes，按优先级依次尝试。</p>
+          <p class="choice-desc">默认按序调用无工具/只读沙盒 Agent（Claude / Codex / Hermes / Pi），也可手动启用 Grok / Antigravity。</p>
         </button>
 
         <button class="choice" data-aimode="ollama" type="button">
@@ -1051,7 +1057,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   let aiMode = 'agent';
   let keyAction = 'keep';
   let modeModels = { ollama: 'qwen2.5vl:7b', lmstudio: '', api: '' };
+  let savedApiEndpoint = '';
   let agentTestResults = {};
+  const testingAgents = new Set();
   let notionDraft = { page: '', database: '', device: '', timezone: '', sync_times: [] };
   let notionDirty = false;
   let dirty = false;
@@ -1104,11 +1112,18 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     setTimeout(() => { if(el.parentNode) el.remove(); }, actionLabel ? 9000 : 4200);
   }
 
-  async function apiGet(path){
-    const r = await fetch(path, { headers: { 'Accept': 'application/json' } });
-    const data = await r.json();
+  async function parseAPIResponse(r){
+    const text = await r.text();
+    let data = {};
+    if(text){
+      try{ data = JSON.parse(text); }catch(_){ data = { error: text.slice(0, 200) }; }
+    }
     if(!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
     return data;
+  }
+  async function apiGet(path){
+    const r = await fetch(path, { headers: { 'Accept': 'application/json' } });
+    return parseAPIResponse(r);
   }
   async function apiPost(path, body){
     const r = await fetch(path, {
@@ -1116,9 +1131,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       headers: { 'Content-Type': 'application/json', 'X-Daylog-Token': CSRF },
       body: JSON.stringify(body)
     });
-    const data = await r.json();
-    if(!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
-    return data;
+    return parseAPIResponse(r);
   }
 
   function clone(o){ return JSON.parse(JSON.stringify(o)); }
@@ -1140,7 +1153,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   function fmtDur(sec){
     if(!sec || sec <= 0) return '0 分';
-    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    const totalMin = Math.max(1, Math.round(sec / 60));
+    const h = Math.floor(totalMin / 60), m = totalMin % 60;
     if(h > 0) return h + ' 小时 ' + m + ' 分';
     return m + ' 分';
   }
@@ -1260,47 +1274,130 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     const showAPI = aiMode === 'api' || (aiMode === 'agent' && draft.ai.fallback_after_agents);
     $('panel-api').classList.toggle('hidden', !showAPI);
 
-    // Agent list: preserve user's saved order and append any newly supported agents.
-    const installedMap = {};
+    // Agent list: safe DOM construction, opt-in control for tool-reading agents, and persistent test states.
+    const infoMap = {};
     const allAgents = (serverState.agents && serverState.agents.length)
       ? serverState.agents.map(a => a.name)
-      : ['claude', 'codex', 'hermes', 'grok', 'antigravity', 'pi'];
-    (serverState.agents || []).forEach(a => { installedMap[a.name] = a.installed; });
-    const baseOrder = (draft.agent.order && draft.agent.order.length) ? draft.agent.order.slice() : allAgents.slice();
-    allAgents.forEach(name => { if (!baseOrder.includes(name)) baseOrder.push(name); });
-    const order = baseOrder;
+      : ['claude', 'codex', 'hermes', 'pi', 'grok', 'antigravity'];
+    (serverState.agents || []).forEach(a => { infoMap[a.name] = a; });
+    const activeOrder = (draft.agent.order && draft.agent.order.length)
+      ? draft.agent.order.filter(n => allAgents.includes(n))
+      : ['claude', 'codex', 'hermes', 'pi'];
+    const inactiveAgents = allAgents.filter(n => !activeOrder.includes(n));
     const list = $('agent-list');
-    list.innerHTML = '';
-    order.forEach((name, idx) => {
+    list.replaceChildren();
+
+    function buildAgentRow(name, idx, inOrder){
+      const info = infoMap[name] || { installed: false, opt_in: name === 'grok' || name === 'antigravity' };
       const wrap = document.createElement('div');
       wrap.className = 'agent-row-wrap';
       const row = document.createElement('div');
-      row.className = 'agent-row';
-      const installed = !!installedMap[name];
-      row.innerHTML = `
-        <div class="agent-left">
-          <span class="agent-rank">${idx + 1}</span>
-          <span class="agent-name mono">${name}</span>
-          <span class="agent-status ${installed ? 'ok' : 'no'}">${installed ? '已安装' : '未检测到'}</span>
-        </div>
-        <div class="agent-actions">
-          ${installed ? `<button class="btn btn-sm" type="button" data-test-agent="${name}">测试</button>` : ''}
-          <button class="btn btn-sm btn-ghost" type="button" data-move="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button class="btn btn-sm btn-ghost" type="button" data-move="1" ${idx === order.length - 1 ? 'disabled' : ''}>↓</button>
-        </div>
-      `;
-      row.querySelectorAll('[data-move]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const delta = Number(btn.dataset.move);
-          const next = order.slice();
-          const tmp = next[idx];
-          next[idx] = next[idx + delta];
-          next[idx + delta] = tmp;
+      row.className = 'agent-row' + (inOrder ? '' : ' is-disabled');
+
+      const left = document.createElement('div');
+      left.className = 'agent-left';
+      const rank = document.createElement('span');
+      rank.className = 'agent-rank';
+      rank.textContent = inOrder ? String(idx + 1) : '—';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'agent-name mono';
+      nameEl.textContent = name;
+      const stEl = document.createElement('span');
+      stEl.className = 'agent-status ' + (info.installed ? 'ok' : 'no');
+      stEl.textContent = info.installed ? '已安装' : '未检测到';
+      left.append(rank, nameEl, stEl);
+      if(info.opt_in){
+        const badge = document.createElement('span');
+        badge.className = 'agent-optin-badge';
+        badge.textContent = inOrder ? '需读图工具·已启用' : '需读图工具·手动启用';
+        badge.title = '此 Agent 通过文件读取工具查看本地截图，默认不加入自动顺序，可按需手动启用';
+        left.appendChild(badge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'agent-actions';
+      if(info.installed){
+        const testBtn = document.createElement('button');
+        testBtn.className = 'btn btn-sm';
+        testBtn.type = 'button';
+        testBtn.dataset.testAgent = name;
+        const busy = testingAgents.has(name);
+        testBtn.disabled = busy;
+        testBtn.textContent = busy ? '测试中…' : '测试';
+        testBtn.addEventListener('click', async () => {
+          if(testingAgents.has(name)) return;
+          testingAgents.add(name);
+          testBtn.disabled = true;
+          testBtn.textContent = '测试中…';
+          try{
+            const res = await apiPost('/api/agent/test', { agent: name });
+            agentTestResults[name] = res;
+            toast(name + (res.ok ? ' 测试通过' : (' 测试失败：' + res.detail)), res.ok ? 'ok' : 'err');
+          }catch(err){
+            toast('测试 ' + name + ' 失败：' + err.message, 'err');
+          }finally{
+            testingAgents.delete(name);
+            renderAI();
+          }
+        });
+        actions.appendChild(testBtn);
+      }
+
+      if(inOrder){
+        const upBtn = document.createElement('button');
+        upBtn.className = 'btn btn-sm btn-ghost';
+        upBtn.type = 'button';
+        upBtn.textContent = '↑';
+        upBtn.setAttribute('aria-label', '上移 ' + name);
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => {
+          const next = activeOrder.slice();
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
           draft.agent.order = next;
           setDirty(true);
           renderAI();
         });
-      });
+        const downBtn = document.createElement('button');
+        downBtn.className = 'btn btn-sm btn-ghost';
+        downBtn.type = 'button';
+        downBtn.textContent = '↓';
+        downBtn.setAttribute('aria-label', '下移 ' + name);
+        downBtn.disabled = idx === activeOrder.length - 1;
+        downBtn.addEventListener('click', () => {
+          const next = activeOrder.slice();
+          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+          draft.agent.order = next;
+          setDirty(true);
+          renderAI();
+        });
+        actions.append(upBtn, downBtn);
+        if(activeOrder.length > 1){
+          const rmBtn = document.createElement('button');
+          rmBtn.className = 'btn btn-sm btn-ghost';
+          rmBtn.type = 'button';
+          rmBtn.textContent = '停用';
+          rmBtn.setAttribute('aria-label', '从自动顺序移除 ' + name);
+          rmBtn.addEventListener('click', () => {
+            draft.agent.order = activeOrder.filter(x => x !== name);
+            setDirty(true);
+            renderAI();
+          });
+          actions.appendChild(rmBtn);
+        }
+      }else{
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn btn-sm';
+        addBtn.type = 'button';
+        addBtn.textContent = '加入自动顺序';
+        addBtn.addEventListener('click', () => {
+          draft.agent.order = activeOrder.concat([name]);
+          setDirty(true);
+          renderAI();
+        });
+        actions.appendChild(addBtn);
+      }
+
+      row.append(left, actions);
       wrap.appendChild(row);
       const prevRes = agentTestResults[name];
       const msgBox = document.createElement('div');
@@ -1311,26 +1408,11 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         msgBox.textContent = (prevRes.ok ? '✓ 可用' : '✕ 不可用') + '（' + ((prevRes.elapsed_ms || 0) / 1000).toFixed(1) + 's）：' + (prevRes.detail || '');
       }
       wrap.appendChild(msgBox);
-      const testBtn = row.querySelector('[data-test-agent]');
-      if(testBtn){
-        testBtn.addEventListener('click', async () => {
-          testBtn.disabled = true;
-          testBtn.textContent = '测试中…';
-          try{
-            const res = await apiPost('/api/agent/test', { agent: name });
-            agentTestResults[name] = res;
-            renderAI();
-            toast(name + (res.ok ? ' 测试通过' : (' 测试失败：' + res.detail)), res.ok ? 'ok' : 'err');
-          }catch(err){
-            toast('测试 ' + name + ' 失败：' + err.message, 'err');
-          }finally{
-            testBtn.disabled = false;
-            if(testBtn.textContent === '测试中…') testBtn.textContent = '测试';
-          }
-        });
-      }
-      list.appendChild(wrap);
-    });
+      return wrap;
+    }
+
+    activeOrder.forEach((name, idx) => list.appendChild(buildAgentRow(name, idx, true)));
+    inactiveAgents.forEach(name => list.appendChild(buildAgentRow(name, -1, false)));
 
     const eff = draft.agent.effort === '' ? 'inherit' : (draft.agent.effort || 'low');
     $('effort-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.effort === eff));
@@ -1400,16 +1482,24 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   function detectDraftProfile(){
     const presets = {
-      balanced: { i:30, m:90, b:900, t:4, x:8 },
-      battery:  { i:30, m:120, b:1800, t:3, x:6 },
-      detailed: { i:30, m:30, b:600, t:6, x:12 }
+      balanced: { i:30, m:90, h:300, b:900, t:4, x:8, d:1536, r:192, bi:120, li:180 },
+      battery:  { i:30, m:120, h:300, b:1800, t:3, x:6, d:768, r:96, bi:180, li:300 },
+      detailed: { i:30, m:30, h:300, b:600, t:6, x:12, d:2304, r:288, bi:120, li:180 }
     };
     for(const [k, p] of Object.entries(presets)){
-      if(draft.interval_seconds === p.i && draft.min_save_seconds === p.m && draft.batch_seconds === p.b && draft.target_images_per_batch === p.t && draft.max_images_per_batch === p.x){
+      if(draft.interval_seconds === p.i && draft.min_save_seconds === p.m && draft.heartbeat_seconds === p.h &&
+         draft.batch_seconds === p.b && draft.target_images_per_batch === p.t && draft.max_images_per_batch === p.x &&
+         draft.max_images_per_day === p.d && draft.ai.max_requests_per_day === p.r &&
+         draft.power.battery_interval_seconds === p.bi && draft.power.low_power_interval_seconds === p.li){
         return k;
       }
     }
     return 'custom';
+  }
+  function updateProfileHighlight(){
+    if(!draft) return;
+    const prof = detectDraftProfile();
+    document.querySelectorAll('[data-profile]').forEach(b => b.classList.toggle('selected', b.dataset.profile === prof));
   }
 
   function renderCapture(){
@@ -1478,12 +1568,16 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   // Event bindings: AI mode switch
   document.querySelectorAll('[data-aimode]').forEach(b => b.addEventListener('click', () => {
+    if(!serverState || !draft) return;
     const m = b.dataset.aimode;
     aiMode = m;
     const defs = serverState.defaults;
     if(m === 'agent'){
       draft.agent.enabled = true;
       draft.ai.enabled = !!draft.ai.fallback_after_agents;
+      if(draft.ai.fallback_after_agents && (draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint)){
+        draft.ai.endpoint = savedApiEndpoint;
+      }
       draft.ai.model = modeModels.api;
     } else if(m === 'ollama'){
       draft.agent.enabled = false;
@@ -1502,8 +1596,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       draft.agent.enabled = false;
       draft.ai.enabled = true;
       draft.ai.fallback_after_agents = false;
-      if(draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint){
-        draft.ai.endpoint = '';
+      if(!draft.ai.endpoint || draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint){
+        draft.ai.endpoint = savedApiEndpoint;
       }
       draft.ai.model = modeModels.api;
     }
@@ -1520,6 +1614,12 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('ai-fallback-toggle').addEventListener('change', e => {
     draft.ai.fallback_after_agents = e.target.checked;
     draft.ai.enabled = e.target.checked;
+    if(e.target.checked && serverState){
+      const defs = serverState.defaults;
+      if(!draft.ai.endpoint || draft.ai.endpoint === defs.ollama_endpoint || draft.ai.endpoint === defs.lmstudio_endpoint){
+        draft.ai.endpoint = savedApiEndpoint;
+      }
+    }
     setDirty(true);
     renderAI();
   });
@@ -1539,9 +1639,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     setDirty(true);
   }));
 
-  $('api-endpoint').addEventListener('input', e => { draft.ai.endpoint = e.target.value.trim(); setDirty(true); });
+  $('api-endpoint').addEventListener('input', e => { draft.ai.endpoint = e.target.value.trim(); savedApiEndpoint = draft.ai.endpoint; setDirty(true); });
   $('api-model').addEventListener('input', e => { modeModels.api = e.target.value.trim(); draft.ai.model = modeModels.api; setDirty(true); });
-  $('api-max-req').addEventListener('input', e => { draft.ai.max_requests_per_day = Number(e.target.value) || 192; setDirty(true); });
+  $('api-max-req').addEventListener('input', e => { draft.ai.max_requests_per_day = Number(e.target.value) || 192; setDirty(true); updateProfileHighlight(); });
 
   function addFallback(){
     const v = $('fallback-input').value.trim();
@@ -1557,6 +1657,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   $('key-action-seg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     keyAction = b.dataset.kact;
+    if(keyAction === 'set_env' && !draft.ai.key_env){
+      draft.ai.key_env = 'DAYLOG_API_KEY';
+    }
     setDirty(true);
     renderAI();
   }));
@@ -1606,6 +1709,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       draft.power.low_power_interval_seconds = 180;
     }
     setDirty(true);
+    $('api-max-req').value = draft.ai.max_requests_per_day || 192;
     renderCapture();
   }));
 
@@ -1614,29 +1718,30 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('analyze-on-battery').addEventListener('change', e => { draft.power.analyze_on_battery = e.target.checked; setDirty(true); });
   $('failure-notifications').addEventListener('change', e => { draft.diagnostics.failure_notifications = e.target.checked; setDirty(true); });
 
-  $('adv-interval').addEventListener('input', e => { draft.interval_seconds = Number(e.target.value) || 30; setDirty(true); });
-  $('adv-minsave').addEventListener('input', e => { draft.min_save_seconds = Number(e.target.value) || 90; setDirty(true); });
-  $('adv-heartbeat').addEventListener('input', e => { draft.heartbeat_seconds = Number(e.target.value) || 300; setDirty(true); });
-  $('adv-batch').addEventListener('input', e => { draft.batch_seconds = Number(e.target.value) || 900; setDirty(true); });
-  $('adv-target-img').addEventListener('input', e => { draft.target_images_per_batch = Number(e.target.value) || 4; setDirty(true); });
-  $('adv-max-img').addEventListener('input', e => { draft.max_images_per_batch = Number(e.target.value) || 8; setDirty(true); });
-  $('adv-batt-int').addEventListener('input', e => { draft.power.battery_interval_seconds = Number(e.target.value) || 120; setDirty(true); });
-  $('adv-lowpwr-int').addEventListener('input', e => { draft.power.low_power_interval_seconds = Number(e.target.value) || 180; setDirty(true); });
+  $('adv-interval').addEventListener('input', e => { draft.interval_seconds = Number(e.target.value) || 30; setDirty(true); updateProfileHighlight(); });
+  $('adv-minsave').addEventListener('input', e => { draft.min_save_seconds = Number(e.target.value) || 90; setDirty(true); updateProfileHighlight(); });
+  $('adv-heartbeat').addEventListener('input', e => { draft.heartbeat_seconds = Number(e.target.value) || 300; setDirty(true); updateProfileHighlight(); });
+  $('adv-batch').addEventListener('input', e => { draft.batch_seconds = Number(e.target.value) || 900; setDirty(true); updateProfileHighlight(); });
+  $('adv-target-img').addEventListener('input', e => { draft.target_images_per_batch = Number(e.target.value) || 4; setDirty(true); updateProfileHighlight(); });
+  $('adv-max-img').addEventListener('input', e => { draft.max_images_per_batch = Number(e.target.value) || 8; setDirty(true); updateProfileHighlight(); });
+  $('adv-batt-int').addEventListener('input', e => { draft.power.battery_interval_seconds = Number(e.target.value) || 120; setDirty(true); updateProfileHighlight(); });
+  $('adv-lowpwr-int').addEventListener('input', e => { draft.power.low_power_interval_seconds = Number(e.target.value) || 180; setDirty(true); updateProfileHighlight(); });
   $('adv-height').addEventListener('input', e => { draft.height = Number(e.target.value) || 720; setDirty(true); });
   $('adv-quality').addEventListener('input', e => { draft.jpeg_quality = Number(e.target.value) || 60; setDirty(true); });
   $('adv-raw-days').addEventListener('input', e => { draft.raw_retention_days = Number(e.target.value) || 3; setDirty(true); });
   $('adv-report-days').addEventListener('input', e => { draft.report_retention_days = Number(e.target.value) || 90; setDirty(true); });
-  $('adv-max-day-img').addEventListener('input', e => { draft.max_images_per_day = Number(e.target.value) || 1536; setDirty(true); });
+  $('adv-max-day-img').addEventListener('input', e => { draft.max_images_per_day = Number(e.target.value) || 1536; setDirty(true); updateProfileHighlight(); });
   $('adv-storage-mb').addEventListener('input', e => { draft.max_storage_bytes = Math.max(8, Number(e.target.value) || 256) * 1024 * 1024; setDirty(true); });
 
   // Notion bindings (dedicated draft so typing is never overwritten by re-renders)
+  $('notion-token').addEventListener('input', () => { notionDirty = true; });
   $('notion-page').addEventListener('input', e => { notionDraft.page = e.target.value; notionDirty = true; });
   $('notion-database').addEventListener('input', e => { notionDraft.database = e.target.value; notionDirty = true; });
   $('notion-device').addEventListener('input', e => { notionDraft.device = e.target.value; notionDirty = true; });
   $('notion-timezone').addEventListener('input', e => { notionDraft.timezone = e.target.value; notionDirty = true; });
   function addNotionTimeVal(v){
     v = (v || '').trim();
-    if(!/^\d{2}:\d{2}$/.test(v)){ toast('时间格式须为 HH:MM，例如 18:00', 'err'); return; }
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)){ toast('时间格式须为 00:00–23:59，例如 18:00', 'err'); return; }
     if(!notionDraft.sync_times.includes(v)){ notionDraft.sync_times.push(v); notionDraft.sync_times.sort(); notionDirty = true; }
     renderNotion();
   }
@@ -1835,35 +1940,60 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   });
 
   // Daemon & Forget actions
-  async function runDaemon(action, extra){
+  let daemonBusy = false;
+  async function runDaemon(action, extra, btn){
+    if(daemonBusy) return;
+    daemonBusy = true;
+    if(btn) btn.disabled = true;
     try{
       const res = await apiPost('/api/daemon', Object.assign({ action }, extra || {}));
       applyServerState(res.state, !dirty);
       toast(res.message || '操作已完成', 'ok');
     }catch(err){ toast(err.message, 'err'); }
+    finally{ daemonBusy = false; if(btn) btn.disabled = false; }
   }
-  $('act-start').addEventListener('click', () => runDaemon('start'));
-  $('act-pause').addEventListener('click', () => runDaemon('pause', { minutes: 30 }));
-  $('act-resume').addEventListener('click', () => runDaemon('resume'));
-  $('act-restart').addEventListener('click', () => runDaemon('restart'));
-  $('act-stop').addEventListener('click', () => runDaemon('stop'));
+  $('act-start').addEventListener('click', e => runDaemon('start', null, e.currentTarget));
+  $('act-pause').addEventListener('click', e => runDaemon('pause', { minutes: 30 }, e.currentTarget));
+  $('act-resume').addEventListener('click', e => runDaemon('resume', null, e.currentTarget));
+  $('act-restart').addEventListener('click', e => runDaemon('restart', null, e.currentTarget));
+  $('act-stop').addEventListener('click', e => runDaemon('stop', null, e.currentTarget));
 
-  // Async batch analysis queue
+  // Async batch analysis queue (chained setTimeout + overview-only update so form typing/tests are never clobbered)
   let analyzePollTimer = 0;
   let wasAnalyzeRunning = false;
+  let pollErrorCount = 0;
+  function applyPollState(st){
+    if(!serverState){ applyServerState(st, true, true); return; }
+    serverState.status = st.status;
+    serverState.analyze_job = st.analyze_job;
+    serverState.privacy = st.privacy;
+    serverState.provider_ready = st.provider_ready;
+    serverState.provider_warning = st.provider_warning;
+    renderOverview();
+  }
+  function scheduleAnalyzePoll(){
+    if(analyzePollTimer) return;
+    analyzePollTimer = setTimeout(async () => {
+      analyzePollTimer = 0;
+      try{
+        const st = await apiGet('/api/state');
+        pollErrorCount = 0;
+        applyPollState(st);
+      }catch(err){
+        pollErrorCount++;
+        if(pollErrorCount === 3){
+          toast('与本地控制台连接中断：' + err.message, 'err');
+        }
+        if(wasAnalyzeRunning && pollErrorCount < 10) scheduleAnalyzePoll();
+      }
+    }, 1800);
+  }
   function syncAnalyzePoll(running){
     if(running){
       wasAnalyzeRunning = true;
-      if(!analyzePollTimer){
-        analyzePollTimer = setInterval(async () => {
-          try{
-            const st = await apiGet('/api/state');
-            applyServerState(st, false, false);
-          }catch(_){}
-        }, 1800);
-      }
+      scheduleAnalyzePoll();
     }else{
-      if(analyzePollTimer){ clearInterval(analyzePollTimer); analyzePollTimer = 0; }
+      if(analyzePollTimer){ clearTimeout(analyzePollTimer); analyzePollTimer = 0; }
       if(wasAnalyzeRunning){
         wasAnalyzeRunning = false;
         const aj = (serverState && serverState.analyze_job) || {};
@@ -1871,11 +2001,14 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       }
     }
   }
+  function selectHasOption(sel, val){
+    return val !== null && [...sel.options].some(o => o.value === val);
+  }
   try{
     const savedLimit = localStorage.getItem('daylog_analyze_limit');
-    if(savedLimit !== null && $('analyze-limit').querySelector('option[value="' + savedLimit + '"]')) $('analyze-limit').value = savedLimit;
+    if(selectHasOption($('analyze-limit'), savedLimit)) $('analyze-limit').value = savedLimit;
     const savedRetries = localStorage.getItem('daylog_analyze_retries');
-    if(savedRetries !== null && $('analyze-retries').querySelector('option[value="' + savedRetries + '"]')) $('analyze-retries').value = savedRetries;
+    if(selectHasOption($('analyze-retries'), savedRetries)) $('analyze-retries').value = savedRetries;
   }catch(_){}
   $('analyze-limit').addEventListener('change', () => {
     try{ localStorage.setItem('daylog_analyze_limit', $('analyze-limit').value); }catch(_){}
@@ -1891,7 +2024,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       const limit = Number($('analyze-limit').value || 100);
       const max_retries = Number($('analyze-retries').value || 3);
       const res = await apiPost('/api/analyze', { action: 'start', limit, max_retries });
-      if(res.state) applyServerState(res.state, false, false);
+      if(res.state) applyPollState(res.state);
       toast(res.message || '已开始批量整理', 'ok');
     }catch(err){ toast(err.message, 'err'); }
     finally{ btn.disabled = false; }
@@ -1901,29 +2034,44 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     btn.disabled = true;
     try{
       const res = await apiPost('/api/analyze', { action: 'stop' });
-      if(res.state) applyServerState(res.state, false, false);
+      if(res.state) applyPollState(res.state);
       toast(res.message || '正在停止整理…', 'ok');
     }catch(err){ toast(err.message, 'err'); }
     finally{ btn.disabled = false; }
   });
 
-  async function runForget(minutes){
+  let forgetBusy = false;
+  async function runForget(minutes, btn){
+    if(forgetBusy) return;
     if(!confirm('确定要永久清理最近 ' + minutes + ' 分钟的本地截图、待整理批次与日记记录吗？此操作不可撤销。')) return;
+    forgetBusy = true;
+    if(btn) btn.disabled = true;
     try{
       const res = await apiPost('/api/forget', { minutes });
       if(res.state) applyServerState(res.state, !dirty);
       toast(res.message, 'ok');
     }catch(err){ toast(err.message, 'err'); }
+    finally{ forgetBusy = false; if(btn) btn.disabled = false; }
   }
-  $('act-forget-15').addEventListener('click', () => runForget(15));
-  $('act-reset-usage').addEventListener('click', async () => {
+  $('act-forget-15').addEventListener('click', e => runForget(15, e.currentTarget));
+  $('act-reset-usage').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try{
       const res = await apiPost('/api/usage/reset', {});
-      applyServerState(res.state, false, false);
+      applyPollState(res.state);
       toast(res.message || '已重置今日调用计数', 'ok');
     }catch(err){ toast(err.message, 'err'); }
+    finally{ btn.disabled = false; }
   });
-  document.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => runForget(Number(b.dataset.forget))));
+  document.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', e => runForget(Number(b.dataset.forget), e.currentTarget)));
+
+  window.addEventListener('beforeunload', e => {
+    if(dirty || notionDirty){
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   function applyServerState(st, resetDraft, resetNotion){
     serverState = st;
@@ -1932,6 +2080,10 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       delete draft.api_key_set;
       delete draft.api_key_source;
       aiMode = detectAIMode(draft, st.defaults);
+      const ep = (draft.ai && draft.ai.endpoint) || '';
+      if(ep && ep !== st.defaults.ollama_endpoint && ep !== st.defaults.lmstudio_endpoint){
+        savedApiEndpoint = ep;
+      }
       modeModels = {
         ollama: aiMode === 'ollama' ? (draft.ai.model || 'qwen2.5vl:7b') : 'qwen2.5vl:7b',
         lmstudio: aiMode === 'lmstudio' ? (draft.ai.model || '') : '',
@@ -1963,7 +2115,10 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       applyServerState(st, true, true);
       checkUpdates(true);
     }catch(err){
-      toast('读取配置失败：' + err.message, 'err');
+      $('top-pill-text').textContent = '连接失败';
+      $('posture-title').textContent = '无法连接到本地 Daylog 服务';
+      $('posture-desc').textContent = err.message || '请确认 daylog web 进程仍在运行';
+      toast('读取配置失败：' + err.message, 'err', '重试连接', () => init());
     }
   }
   init();

@@ -44,21 +44,21 @@ const configHelp = `Daylog — 配置
   daylog config --api-key KEY
       将明文 API Key 保存到 config.json 的 ai.api_key
   daylog config --api-key-stdin
-      从标准输入接收 API Key，保存到 macOS 钥匙串，不回显
+      从标准输入接收 API Key，保存到系统凭据存储（macOS 钥匙串 / Windows 凭据管理器），不回显
   daylog config --key-env MY_API_KEY
       改用指定环境变量中的密钥
   daylog config --agent auto
-      切回本机 Agent；可用 --agent claude,hermes 指定优先顺序
+      切回默认本机 Agent（claude,codex,hermes,pi）；可用 --agent 指定优先顺序（含 grok,antigravity）
   daylog config --agent-timeout 240
       设置单次 Agent 调用时限（10–600 秒，默认 180 秒）；不改变模型或顺序
   daylog config --api-fallback --fallback-models MODEL2
       本机 Agent 全部失败后才使用已配置 API，主模型失败再试备用模型
 
 也可直接编辑 ~/.daylog/config.json，或用 --file FILE 导入完整配置。
-JSON 支持 ai.api_key 明文密钥；环境变量和钥匙串也可选。
-密钥读取顺序：ai.api_key → key_env 指定的环境变量 → 钥匙串。
+JSON 支持 ai.api_key 明文密钥；环境变量和系统凭据存储也可选。
+密钥读取顺序：ai.api_key → key_env 指定的环境变量 → 系统凭据存储。
 --file - 与 --api-key-stdin 不能同时使用。
-正在记录时，修改配置后用 daylog restart 生效；保留暂停和登录自启设置。
+正在记录时，修改配置会自动热重载生效；若热重载未连接，可用 daylog restart 应用。
 `
 
 func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Writer, setSecret func(string) error) error {
@@ -284,7 +284,7 @@ func configure(s *journal.Store, args []string, stdin io.Reader, stdout io.Write
 		fmt.Fprintln(stdout, "已保存配置："+filepath.Join(s.Root, "config.json"))
 	}
 	if *keyStdin {
-		fmt.Fprintln(stdout, "API Key 已保存到 macOS 钥匙串。")
+		fmt.Fprintln(stdout, "API Key 已保存到系统凭据存储。")
 	}
 	if _, err := journal.SendControl(s.Root, journal.Control{Op: "reload"}); err == nil {
 		fmt.Fprintln(stdout, "已热重载配置并实时生效。")

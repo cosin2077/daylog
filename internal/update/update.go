@@ -93,30 +93,51 @@ func Inspect(ctx context.Context, source, current string) (Feed, Check, error) {
 }
 
 func openSource(ctx context.Context, source string) (io.ReadCloser, error) {
+	return openSourceWithPolicy(ctx, source, false)
+}
+
+func isLoopbackHost(host string) bool {
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+}
+
+func openSourceWithPolicy(ctx context.Context, source string, requireRemoteHTTPS bool) (io.ReadCloser, error) {
 	if strings.HasPrefix(source, "https://") || strings.HasPrefix(source, "http://") {
 		u, err := url.Parse(source)
 		if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Hostname() == "" {
 			return nil, errors.New("invalid public update URL")
 		}
-		loopback := func(host string) bool {
-			ip := net.ParseIP(host)
-			return host == "localhost" || ip != nil && ip.IsLoopback()
-		}
-		if u.Scheme != "https" && !loopback(u.Hostname()) {
+		if requireRemoteHTTPS {
+			if u.Scheme != "https" || isLoopbackHost(u.Hostname()) {
+				return nil, errors.New("remote update manifest cannot reference non-HTTPS or loopback artifacts")
+			}
+		} else if u.Scheme != "https" && !isLoopbackHost(u.Hostname()) {
 			return nil, errors.New("updates require HTTPS, except loopback verification")
 		}
-		client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > 5 {
-				return errors.New("too many update redirects")
-			}
-			if req.URL.Scheme == "https" {
-				return nil
-			}
-			if u.Scheme == "http" && req.URL.Host == u.Host {
-				return nil
-			}
-			return errors.New("insecure update redirect")
-		}}
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.ResponseHeaderTimeout = 30 * time.Second
+		client := &http.Client{
+			Transport: transport,
+			Timeout:   5 * time.Minute,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) > 5 {
+					return errors.New("too many update redirects")
+				}
+				if req.URL.User != nil {
+					return errors.New("insecure update redirect")
+				}
+				if requireRemoteHTTPS && (req.URL.Scheme != "https" || isLoopbackHost(req.URL.Hostname())) {
+					return errors.New("insecure update redirect")
+				}
+				if req.URL.Scheme == "https" {
+					return nil
+				}
+				if u.Scheme == "http" && req.URL.Host == u.Host {
+					return nil
+				}
+				return errors.New("insecure update redirect")
+			},
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 		if err != nil {
 			return nil, err
@@ -131,11 +152,26 @@ func openSource(ctx context.Context, source string) (io.ReadCloser, error) {
 		}
 		return response.Body, nil
 	}
+	if requireRemoteHTTPS {
+		return nil, errors.New("remote update manifest cannot reference local files")
+	}
 	return os.Open(source)
 }
 
 func artifactSource(manifest, artifact string) (string, error) {
+	remoteHTTPS := false
+	if strings.HasPrefix(manifest, "https://") {
+		if mu, err := url.Parse(manifest); err == nil && !isLoopbackHost(mu.Hostname()) {
+			remoteHTTPS = true
+		}
+	}
 	if strings.HasPrefix(artifact, "https://") || strings.HasPrefix(artifact, "http://") {
+		if remoteHTTPS {
+			au, err := url.Parse(artifact)
+			if err != nil || au.Scheme != "https" || isLoopbackHost(au.Hostname()) {
+				return "", errors.New("remote update manifest cannot reference non-HTTPS or loopback artifacts")
+			}
+		}
 		return artifact, nil
 	}
 	if filepath.Base(artifact) != artifact || !(strings.HasSuffix(artifact, ".tar.gz") || strings.HasSuffix(artifact, ".zip")) {
@@ -282,10 +318,10 @@ func extract(archive, directory string) error {
 				return err
 			}
 		case tar.TypeReg, tar.TypeRegA:
-			total += header.Size
-			if header.Size < 0 || total > 64<<20 {
+			if header.Size < 0 || header.Size > 64<<20 || total > (64<<20)-header.Size {
 				return errors.New("expanded app exceeds 64 MiB")
 			}
+			total += header.Size
 			if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 				return err
 			}

@@ -72,7 +72,7 @@ func writeConfig(w io.Writer, root string, c journal.Config) {
 		fmt.Fprintln(w, "  API 地址  "+readable(c.AI.Endpoint))
 		fmt.Fprintln(w, "  API 模型  "+readable(strings.Join(append([]string{c.AI.Model}, c.AI.FallbackModels...), " → ")))
 	}
-	key := "未在配置文件中设置；可使用环境变量或系统钥匙串"
+	key := "未在配置文件中设置；可使用环境变量或系统凭据存储"
 	if c.AI.APIKey != "" {
 		key = "已在配置文件中设置（内容隐藏）"
 	}

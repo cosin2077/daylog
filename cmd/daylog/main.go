@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.18.7"
+var version = "0.19.0"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -60,12 +60,14 @@ daylog [--data 私有目录] <命令>
   report [day|week|month]     打开日／周／月报告；--no-open 只生成，--no-images 不含截图
   status [--verbose]          查看状态；--verbose 显示详情
   pending [--limit N]         查看待整理记录，默认最多 10 段
-  analyze [--batch ID]        整理一段记录；--retry 立即重试
+  analyze [--batch ID | --all [--limit N] [--retries N]]
+                             整理单段或批量整理队列（默认上限 100 段、单段重试 3 次）
   config [选项]              查看或修改配置
   web [--addr 127.0.0.1:17420] [--no-open]
                              打开本地可视化配置控制台
-  update [--check]            安装更新；--check 只检查
-  notion setup|status|sync    配置、查看或手动执行 Notion 同步
+  update [--check] [--force]  安装更新；--check 只检查
+  notion setup|status|check|sync|schedule|disable
+                             配置、检查或执行 Notion 同步
 
 排障
   doctor                     检查系统与最近整理结果，不截图或联网
@@ -132,7 +134,19 @@ func flags(name string) *commandFlags {
 func execute(args []string) error {
 	err := executeCommand(args)
 	if errors.Is(err, flag.ErrHelp) {
-		printHelp(subcommandHelp(args[0]))
+		sub := ""
+		for i := 0; i < len(args); i++ {
+			if args[i] == "--data" {
+				i++
+				continue
+			}
+			if strings.HasPrefix(args[i], "--data=") {
+				continue
+			}
+			sub = args[i]
+			break
+		}
+		printHelp(subcommandHelp(sub))
 		return nil
 	}
 	return explainError(err)
@@ -156,6 +170,12 @@ func executeCommand(args []string) error {
 			}
 			root = args[i]
 			customRoot = true
+		} else if v, ok := strings.CutPrefix(args[i], "--data="); ok {
+			if strings.TrimSpace(v) == "" {
+				return errors.New("--data needs a directory")
+			}
+			root = v
+			customRoot = true
 		} else {
 			filtered = append(filtered, args[i])
 		}
@@ -172,6 +192,10 @@ func executeCommand(args []string) error {
 	}
 	args = expandCommandAlias(args)
 	if len(args) > 1 && args[0] == "help" && args[1] != "--advanced" {
+		if args[1] == "-h" || args[1] == "--help" || args[1] == "-help" {
+			printHelp(help)
+			return nil
+		}
 		target := expandCommandAlias(args[1:])
 		if _, ok := commandUsage[target[0]]; !ok {
 			return unknownCommand(args[1])
@@ -181,7 +205,7 @@ func executeCommand(args []string) error {
 	}
 	if len(args) > 1 && args[0] != "help" {
 		for _, a := range args[1:] {
-			if a == "-h" || a == "--help" {
+			if a == "-h" || a == "--help" || a == "-help" {
 				if _, ok := commandUsage[args[0]]; ok {
 					printHelp(subcommandHelp(args[0]))
 					return nil
@@ -189,7 +213,7 @@ func executeCommand(args []string) error {
 			}
 		}
 	}
-	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" || args[0] == "-help" {
 		if len(args) > 1 && args[1] == "--advanced" {
 			printHelp(advancedHelp)
 		} else {
@@ -415,8 +439,12 @@ func executeCommand(args []string) error {
 			return output(map[string]any{"state": "updated", "version": res.Check.Available, "restarted": res.Restarted, "manual_restart_needed": res.WasRunning && !res.WasService})
 		}
 		fmt.Printf("已更新至 %s。\n", res.Check.Available)
-		if res.WasRunning {
+		if res.WasRunning && !res.WasService {
+			fmt.Println("当前为前台运行模式，请手动重启 daylog run 以启用新版本。")
+		} else if res.WasPaused {
 			fmt.Println("更新已保留原暂停状态；运行 daylog status 查看，恢复记录请用 daylog resume。")
+		} else if res.Restarted {
+			fmt.Println("后台服务已自动重启并恢复记录；运行 daylog status 查看状态。")
 		}
 		return nil
 	case "run":
@@ -648,7 +676,7 @@ func executeCommand(args []string) error {
 			succeeded, failed, skipped := 0, 0, 0
 			consecutiveFailures := 0
 			circuitBroken := false
-			var errs []string
+			errs := []string{}
 			for i, b := range pending {
 				if ctx.Err() != nil {
 					break
@@ -739,7 +767,24 @@ func executeCommand(args []string) error {
 					msg += fmt.Sprintf("（队列共 %d 段，可继续运行 --all）", queueTotal)
 				}
 			}
-			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "queue_total": queueTotal, "limit": *limit, "retries": *retries, "succeeded": succeeded, "failed": failed, "skipped": skipped, "circuit_broken": circuitBroken, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
+			textOut := msg + "。"
+			if succeeded > 0 {
+				textOut += "用 daylog today 或 daylog report 查看。"
+			}
+			if *asJSON {
+				if err := output(map[string]any{"state": "analyzed_all", "total": len(pending), "queue_total": queueTotal, "limit": *limit, "retries": *retries, "succeeded": succeeded, "failed": failed, "skipped": skipped, "circuit_broken": circuitBroken, "errors": errs}); err != nil {
+					return err
+				}
+				if circuitBroken || (failed > 0 && succeeded == 0) {
+					return &commandError{message: msg, code: "analyze_failed"}
+				}
+				return nil
+			}
+			if circuitBroken || (failed > 0 && succeeded == 0) {
+				return &commandError{message: msg, code: "analyze_failed"}
+			}
+			fmt.Println(textOut)
+			return nil
 		}
 		if *id == "" {
 			pending, err := s.Pending(0)

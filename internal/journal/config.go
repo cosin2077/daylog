@@ -85,7 +85,7 @@ func DefaultConfig() Config {
 		MaxPendingBatches: 96, BlockedApps: DefaultBlockedApps(), BlockedTitleKeywords: DefaultBlockedTitleKeywords(), Theme: "dark",
 		Update:      UpdateConfig{Source: DefaultUpdateSource},
 		Power:       PowerConfig{BatteryIntervalSeconds: 120, LowPowerIntervalSeconds: 180, PauseBelowPercent: 20},
-		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: SupportedAgents(), TimeoutSeconds: 180, InheritLoginEnv: true},
+		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: DefaultAgentOrder(), TimeoutSeconds: 180, InheritLoginEnv: true},
 		Diagnostics: DiagnosticsConfig{FailureNotifications: true, Enabled: true, RetentionDays: 7, MaxBytes: 32 << 20},
 		AI:          AIConfig{KeyEnv: "DAYLOG_API_KEY", MaxRequestsPerDay: 192}}
 }
@@ -114,8 +114,8 @@ func (c Config) Validate() error {
 	if c.BatchSeconds < 300 || c.BatchSeconds > 3600 || c.MaxImages < 1 || c.MaxImages > 12 || c.RawRetentionDays < 1 || c.RawRetentionDays > 30 || c.MaxStorageBytes < 8<<20 || c.MaxPendingBatches < 1 || c.MaxPendingBatches > 256 {
 		return errors.New("invalid batch or storage bounds")
 	}
-	if c.TargetImages < 1 || c.TargetImages > 12 || c.MaxGapSeconds < 30 || c.MaxGapSeconds > 600 || c.MaxImagesPerDay < 1 || c.MaxImagesPerDay > 3072 {
-		return errors.New("target images must be 1..12, observation gap 30..600 seconds, daily images 1..3072")
+	if c.TargetImages < 1 || c.TargetImages > 12 || c.TargetImages > c.MaxImages || c.MaxGapSeconds < 30 || c.MaxGapSeconds > 600 || c.MaxImagesPerDay < 1 || c.MaxImagesPerDay > 3072 {
+		return errors.New("target images must be 1..max_images (1..12), observation gap 30..600 seconds, daily images 1..3072")
 	}
 	if c.AI.MaxRequestsPerDay < 1 || c.AI.MaxRequestsPerDay > 1024 {
 		return errors.New("AI daily request budget must be 1..1024")
@@ -162,7 +162,27 @@ func (c Config) Validate() error {
 	if len(c.AI.APIKey) > 16384 || strings.ContainsAny(c.AI.APIKey, "\x00\r\n") {
 		return errors.New("API Key 必须是单行文本，且不得超过 16 KiB")
 	}
+	if strings.TrimSpace(c.Update.Source) != "" {
+		if err := validateUpdateSource(c.Update.Source); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func validateUpdateSource(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("update source must be a clean URL without credentials, query or fragment")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	ip := net.ParseIP(u.Hostname())
+	if u.Scheme == "http" && (strings.EqualFold(u.Hostname(), "localhost") || (ip != nil && ip.IsLoopback())) {
+		return nil
+	}
+	return errors.New("update source requires HTTPS, except loopback verification")
 }
 
 func validateEndpoint(raw string) error {
@@ -174,7 +194,7 @@ func validateEndpoint(raw string) error {
 		return nil
 	}
 	ip := net.ParseIP(u.Hostname())
-	if u.Scheme == "http" && (u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())) {
+	if u.Scheme == "http" && (strings.EqualFold(u.Hostname(), "localhost") || (ip != nil && ip.IsLoopback())) {
 		return nil
 	}
 	return errors.New("endpoint requires HTTPS, except loopback local models")

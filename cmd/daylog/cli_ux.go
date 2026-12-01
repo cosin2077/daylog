@@ -8,9 +8,11 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"daylog/internal/journal"
 )
@@ -189,70 +191,121 @@ func writeTodayMiniCoach(w io.Writer, view journal.PeriodReport) {
 	fmt.Fprintln(w)
 }
 
-func runInteractiveMenu(ctx context.Context, root string, customRoot bool) error {
-	if !customRoot {
-		if err := migrateDefaultData(ctx, root, "status"); err != nil {
-			return err
+func displayPadRight(s string, width int) string {
+	w := 0
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) || (r >= 0xFF00 && r <= 0xFFEF) || (r >= 0x3000 && r <= 0x303F) {
+			w += 2
+		} else {
+			w++
 		}
 	}
-	s, err := journal.Open(root)
-	if err != nil {
-		return err
+	if w >= width {
+		return s + " "
 	}
-	_ = s.Init()
+	return s + strings.Repeat(" ", width-w)
+}
 
-	st, probeErr := journal.SendControl(s.Root, journal.Control{Op: "status"})
-	running := probeErr == nil
-	pending, _ := s.Pending(0)
-	view, _, _ := s.ExportDay(time.Now())
+func runInteractiveMenu(ctx context.Context, root string, customRoot bool) error {
+	// Read-only probe: never initialize ~/.daylog or run migration until the user
+	// actually selects an action.
+	running := false
+	paused := false
+	pendingCount := 0
+	workText := "0 分钟"
+	initialized := false
+	if _, statErr := os.Stat(filepath.Join(root, "config.json")); statErr == nil {
+		initialized = true
+		if s, err := journal.Open(root); err == nil {
+			if st, probeErr := journal.SendControl(s.Root, journal.Control{Op: "status"}); probeErr == nil {
+				running = true
+				paused = st.Paused
+			}
+			if pending, err := s.Pending(0); err == nil {
+				pendingCount = len(pending)
+			}
+			if view, _, err := s.ExportDay(time.Now()); err == nil {
+				workText = workEstimateLabel(view.WorkTime)
+			}
+		}
+	}
 
 	var badge string
 	switch {
+	case !initialized:
+		badge = cDim(os.Stdout, "○ 未初始化")
 	case !running:
 		badge = cDim(os.Stdout, "○ 未运行")
-	case st.Paused:
+	case paused:
 		badge = cAmber(os.Stdout, "◐ 已暂停")
 	default:
 		badge = cGreen(os.Stdout, "● 运行中")
 	}
 	fmt.Fprintf(os.Stdout, "%s  %s · 今日 %s · 待整理 %d 段\n\n",
-		cBold(os.Stdout, "Daylog "+version), badge, workEstimateLabel(view.WorkTime), len(pending))
+		cBold(os.Stdout, "Daylog "+version), badge, workText, pendingCount)
 
-	pauseLabel := "暂停记录 30 分钟"
-	pauseArgs := []string{"pause", "30m"}
-	if running && st.Paused {
-		pauseLabel = "恢复记录"
-		pauseArgs = []string{"resume"}
-	}
-	toggleLabel := "启动后台记录"
-	toggleArgs := []string{"start"}
-	if running {
-		toggleLabel = "重启后台服务"
-		toggleArgs = []string{"restart"}
-	}
-
-	items := []struct {
+	type menuItem struct {
 		key   string
 		label string
 		hint  string
 		args  []string
-	}{
-		{"1", "打开今日复盘报告", "daylog report", []string{"report"}},
-		{"2", "打开 Web 可视化控制台", "daylog web", []string{"web"}},
-		{"3", "查看今天摘要", "daylog today", []string{"today"}},
-		{"4", pauseLabel, "daylog " + strings.Join(pauseArgs, " "), pauseArgs},
-		{"5", toggleLabel, "daylog " + strings.Join(toggleArgs, " "), toggleArgs},
-		{"6", "查看完整命令帮助", "daylog -h", []string{"-h"}},
+	}
+	var items []menuItem
+	if !running {
+		items = []menuItem{
+			{"1", "启动后台记录", "daylog start", []string{"start"}},
+			{"2", "打开 Web 可视化控制台", "daylog web", []string{"web"}},
+			{"3", "打开今日复盘报告", "daylog report", []string{"report"}},
+			{"4", "查看今天摘要", "daylog today", []string{"today"}},
+			{"5", "检查环境与模型状态", "daylog doctor", []string{"doctor"}},
+			{"6", "查看完整命令帮助", "daylog -h", []string{"-h"}},
+		}
+	} else {
+		pauseLabel := "暂停记录 30 分钟"
+		pauseArgs := []string{"pause", "30m"}
+		if paused {
+			pauseLabel = "恢复记录"
+			pauseArgs = []string{"resume"}
+		}
+		items = []menuItem{
+			{"1", "打开今日复盘报告", "daylog report", []string{"report"}},
+			{"2", "打开 Web 可视化控制台", "daylog web", []string{"web"}},
+			{"3", "查看今天摘要", "daylog today", []string{"today"}},
+			{"4", pauseLabel, "daylog " + strings.Join(pauseArgs, " "), pauseArgs},
+			{"5", "停止后台记录", "daylog stop", []string{"stop"}},
+			{"6", "查看完整命令帮助", "daylog -h", []string{"-h"}},
+		}
 	}
 	for _, it := range items {
-		fmt.Fprintf(os.Stdout, "  %s  %-22s %s\n", cCyan(os.Stdout, "["+it.key+"]"), it.label, cDim(os.Stdout, it.hint))
+		fmt.Fprintf(os.Stdout, "  %s  %s %s\n", cCyan(os.Stdout, "["+it.key+"]"), displayPadRight(it.label, 24), cDim(os.Stdout, it.hint))
 	}
 	fmt.Fprint(os.Stdout, "\n选择操作 [1-6，回车退出]：")
 
-	reader := bufio.NewReader(os.Stdin)
-	line, readErr := reader.ReadString('\n')
-	if readErr != nil && !errors.Is(readErr, io.EOF) {
+	type readRes struct {
+		line string
+		err  error
+	}
+	ch := make(chan readRes, 1)
+	go func() {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		ch <- readRes{line: line, err: err}
+	}()
+	var line string
+	select {
+	case <-ctx.Done():
+		fmt.Fprintln(os.Stdout)
 		return nil
+	case r := <-ch:
+		if r.err != nil {
+			if errors.Is(r.err, io.EOF) && strings.TrimSpace(r.line) == "" {
+				fmt.Fprintln(os.Stdout)
+				return nil
+			}
+			if !errors.Is(r.err, io.EOF) {
+				return nil
+			}
+		}
+		line = r.line
 	}
 	choice := strings.TrimSpace(line)
 	if choice == "" || choice == "q" || choice == "0" {
@@ -275,7 +328,7 @@ const completionHelp = `Daylog — Shell 自动补全脚本
   daylog completion zsh          输出 Zsh 补全脚本
   daylog completion bash         输出 Bash 补全脚本
   daylog completion fish         输出 Fish 补全脚本
-  daylog completion powershell   输出 PowerShell 补全脚本
+  daylog completion powershell   输出 PowerShell 补全脚本（别名：pwsh）
 
 示例（Zsh）：
   daylog completion zsh > "${fpath[1]}/_daylog"
@@ -324,7 +377,7 @@ _daylog() {
     'config:查看或修改配置'
     'notion:配置、检查或执行 Notion 同步'
     'pending:查看待整理记录队列'
-    'analyze:手动整理一段记录'
+    'analyze:手动或批量整理待整理记录'
     'doctor:检查运行环境与模型状态'
     'agents:查看本机 Agent 适配状态'
     'update:检查或安装新版本'
@@ -337,16 +390,18 @@ _daylog() {
     return
   fi
   case "$words[2]" in
-    report) _values 'period' day week month yesterday --date --no-open --no-images --json ;;
-    today) _values 'option' today yesterday -1 -2 --date --full --limit --explain --json ;;
+    start) _values 'option' --login --json ;;
+    report|week|month) _values 'period' day week month yesterday --period --date --from --to --no-open --no-images --json ;;
+    today|yesterday) _values 'option' today yesterday -1 -2 --date --full --limit --explain --json ;;
     pause) _values 'duration' 15m 30m 1h 2h --minutes --json ;;
     forget) _values 'duration' 5m 15m 30m 1h --minutes --json ;;
-    config) _values 'option' --profile --idle-minutes --ollama --lmstudio --delete-after-analysis --blocked-apps --blocked-titles --agent --json ;;
-    notion) _values 'subcommand' setup status sync schedule pause resume disable ;;
+    config) _values 'option' --profile --idle-minutes --ollama --lmstudio --delete-after-analysis --blocked-apps --blocked-titles --agent --agent-timeout --api-fallback --fallback-models --endpoint --model --api-key --key-env --api-key-stdin --notifications --file --show-secrets --json ;;
+    notion) _values 'subcommand' setup status check sync schedule disable ;;
+    pending) _values 'option' --limit --prepare --json ;;
     completion) _values 'shell' zsh bash fish powershell ;;
-    update) _values 'option' --check --json ;;
+    update) _values 'option' --check --force --source --remember --json ;;
     status) _values 'option' --verbose --json ;;
-    analyze) _values 'option' --all --retry --allow-battery --batch --agent --json ;;
+    analyze) _values 'option' --all --limit --retries --retry --allow-battery --batch --agent --json ;;
     web|ui) _values 'option' --addr --no-open ;;
   esac
 }
@@ -363,13 +418,17 @@ _daylog_completions() {
     return 0
   fi
   case "${prev}" in
-    report) COMPREPLY=( $(compgen -W "day week month yesterday --date --no-open --no-images --json" -- "${cur}") ) ;;
-    today) COMPREPLY=( $(compgen -W "today yesterday -1 -2 --date --full --limit --explain --json" -- "${cur}") ) ;;
+    start) COMPREPLY=( $(compgen -W "--login --json" -- "${cur}") ) ;;
+    report|week|month) COMPREPLY=( $(compgen -W "day week month yesterday --period --date --from --to --no-open --no-images --json" -- "${cur}") ) ;;
+    today|yesterday) COMPREPLY=( $(compgen -W "today yesterday -1 -2 --date --full --limit --explain --json" -- "${cur}") ) ;;
     pause) COMPREPLY=( $(compgen -W "15m 30m 1h 2h --minutes --json" -- "${cur}") ) ;;
     forget) COMPREPLY=( $(compgen -W "5m 15m 30m 1h --minutes --json" -- "${cur}") ) ;;
-    notion) COMPREPLY=( $(compgen -W "setup status sync schedule pause resume disable" -- "${cur}") ) ;;
+    config) COMPREPLY=( $(compgen -W "--profile --idle-minutes --ollama --lmstudio --delete-after-analysis --blocked-apps --blocked-titles --agent --agent-timeout --api-fallback --fallback-models --endpoint --model --api-key --key-env --api-key-stdin --notifications --file --show-secrets --json" -- "${cur}") ) ;;
+    notion) COMPREPLY=( $(compgen -W "setup status check sync schedule disable" -- "${cur}") ) ;;
+    pending) COMPREPLY=( $(compgen -W "--limit --prepare --json" -- "${cur}") ) ;;
+    analyze) COMPREPLY=( $(compgen -W "--all --limit --retries --retry --allow-battery --batch --agent --json" -- "${cur}") ) ;;
     completion) COMPREPLY=( $(compgen -W "zsh bash fish powershell" -- "${cur}") ) ;;
-    update) COMPREPLY=( $(compgen -W "--check --json" -- "${cur}") ) ;;
+    update) COMPREPLY=( $(compgen -W "--check --force --source --remember --json" -- "${cur}") ) ;;
     status) COMPREPLY=( $(compgen -W "--verbose --json" -- "${cur}") ) ;;
     web|ui) COMPREPLY=( $(compgen -W "--addr --no-open" -- "${cur}") ) ;;
   esac
@@ -391,23 +450,54 @@ complete -c daylog -n "__fish_use_subcommand" -a "report" -d "打开日/周/月�
 complete -c daylog -n "__fish_use_subcommand" -a "week" -d "打开本周报告"
 complete -c daylog -n "__fish_use_subcommand" -a "month" -d "打开本月报告"
 complete -c daylog -n "__fish_use_subcommand" -a "web" -d "打开本地可视化控制台"
+complete -c daylog -n "__fish_use_subcommand" -a "ui" -d "打开本地可视化控制台"
 complete -c daylog -n "__fish_use_subcommand" -a "status" -d "查看运行状态"
 complete -c daylog -n "__fish_use_subcommand" -a "config" -d "查看或修改配置"
 complete -c daylog -n "__fish_use_subcommand" -a "notion" -d "Notion 自动同步"
+complete -c daylog -n "__fish_use_subcommand" -a "pending" -d "查看待整理队列"
+complete -c daylog -n "__fish_use_subcommand" -a "analyze" -d "整理待处理记录"
 complete -c daylog -n "__fish_use_subcommand" -a "doctor" -d "检查运行环境"
+complete -c daylog -n "__fish_use_subcommand" -a "agents" -d "查看本机 Agent 状态"
 complete -c daylog -n "__fish_use_subcommand" -a "update" -d "检查或安装更新"
 complete -c daylog -n "__fish_use_subcommand" -a "completion" -d "生成补全脚本"
+complete -c daylog -n "__fish_use_subcommand" -a "version" -d "查看当前版本"
+complete -c daylog -n "__fish_use_subcommand" -a "help" -d "查看命令帮助"
 complete -c daylog -n "__fish_seen_subcommand_from completion" -a "zsh bash fish powershell"
-complete -c daylog -n "__fish_seen_subcommand_from report" -a "day week month yesterday"
-complete -c daylog -n "__fish_seen_subcommand_from pause" -a "15m 30m 1h 2h"
-complete -c daylog -n "__fish_seen_subcommand_from forget" -a "5m 15m 30m 1h"
+complete -c daylog -n "__fish_seen_subcommand_from report" -a "day week month yesterday --period --date --from --to --no-open --no-images --json"
+complete -c daylog -n "__fish_seen_subcommand_from notion" -a "setup status check sync schedule disable"
+complete -c daylog -n "__fish_seen_subcommand_from analyze" -a "--all --limit --retries --retry --allow-battery --batch --agent --json"
+complete -c daylog -n "__fish_seen_subcommand_from pause" -a "15m 30m 1h 2h --minutes --json"
+complete -c daylog -n "__fish_seen_subcommand_from forget" -a "5m 15m 30m 1h --minutes --json"
+complete -c daylog -n "__fish_seen_subcommand_from update" -a "--check --force --source --remember --json"
 `
 
 const powershellCompletionScript = `# Install: daylog completion powershell | Out-String | Invoke-Expression
 Register-ArgumentCompleter -Native -CommandName daylog -ScriptBlock {
   param($wordToComplete, $commandAst, $cursorPosition)
+  $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
   $cmds = @('start','stop','restart','pause','resume','forget','today','yesterday','report','week','month','web','ui','status','config','notion','pending','analyze','doctor','agents','update','completion','version','help')
-  $cmds | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+  $subs = @{
+    start = @('--login','--json')
+    report = @('day','week','month','yesterday','--period','--date','--from','--to','--no-open','--no-images','--json')
+    today = @('today','yesterday','-1','-2','--date','--full','--limit','--explain','--json')
+    pause = @('15m','30m','1h','2h','--minutes','--json')
+    forget = @('5m','15m','30m','1h','--minutes','--json')
+    config = @('--profile','--idle-minutes','--ollama','--lmstudio','--delete-after-analysis','--blocked-apps','--blocked-titles','--agent','--agent-timeout','--api-fallback','--fallback-models','--endpoint','--model','--api-key','--key-env','--api-key-stdin','--notifications','--file','--show-secrets','--json')
+    notion = @('setup','status','check','sync','schedule','disable')
+    pending = @('--limit','--prepare','--json')
+    analyze = @('--all','--limit','--retries','--retry','--allow-battery','--batch','--agent','--json')
+    completion = @('zsh','bash','fish','powershell')
+    update = @('--check','--force','--source','--remember','--json')
+    status = @('--verbose','--json')
+    web = @('--addr','--no-open')
+    ui = @('--addr','--no-open')
+  }
+  $candidates = $cmds
+  if ($elements.Count -ge 2 -and ($elements.Count -gt 2 -or $wordToComplete -eq '')) {
+    $sub = $elements[1]
+    if ($subs.ContainsKey($sub)) { $candidates = $subs[$sub] } else { $candidates = @() }
+  }
+  $candidates | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
     [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
   }
 }

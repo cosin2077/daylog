@@ -355,6 +355,7 @@ func ReportWorkTime(reports []Report, start, end time.Time) WorkTime {
 		ledger.away = append(ledger.away, clippedWorkSpans(part.away, r.Start, r.End)...)
 		ledger.gaps = append(ledger.gaps, clippedWorkSpans(part.gaps, r.Start, r.End)...)
 		ledger.blocked = append(ledger.blocked, clippedWorkSpans(part.blocked, r.Start, r.End)...)
+		ledger.apps = append(ledger.apps, clippedAppSpans(part.apps, r.Start, r.End)...)
 		ledger.windows = append(ledger.windows, span{r.Start, r.End})
 		for _, c := range r.Cards {
 			for _, p := range c.Spans {

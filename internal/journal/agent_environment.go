@@ -169,7 +169,7 @@ func codexCredentialNames(env []string) map[string]bool {
 	home, _ := os.UserHomeDir()
 	root := filepath.Join(home, ".codex")
 	for _, pair := range env {
-		if value, ok := strings.CutPrefix(pair, "CODEX_HOME="); ok && value != "" {
+		if k, value, ok := strings.Cut(pair, "="); ok && strings.EqualFold(k, "CODEX_HOME") && value != "" {
 			root = value
 		}
 	}
@@ -193,29 +193,31 @@ func codexCredentialNames(env []string) map[string]bool {
 		}
 		if match := providerEnvKey.FindStringSubmatch(line); match != nil {
 			names[match[1]] = true
+			names[strings.ToUpper(match[1])] = true
 		}
 	}
 	return names
 }
 
 func agentEnvironmentVariable(agent, name string) bool {
-	switch name {
-	case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS":
+	upper := strings.ToUpper(name)
+	switch upper {
+	case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS":
 		return true
 	}
 	switch agent {
 	case "claude":
-		return strings.HasPrefix(name, "ANTHROPIC_") || name == "CLAUDE_CONFIG_DIR" || name == "CLAUDE_CODE_OAUTH_TOKEN" || name == "CLAUDE_CODE_MAX_CONTEXT_TOKENS" || name == "CLAUDE_CODE_EFFORT_LEVEL"
+		return strings.HasPrefix(upper, "ANTHROPIC_") || upper == "CLAUDE_CONFIG_DIR" || upper == "CLAUDE_CODE_OAUTH_TOKEN" || upper == "CLAUDE_CODE_MAX_CONTEXT_TOKENS" || upper == "CLAUDE_CODE_EFFORT_LEVEL"
 	case "codex":
-		return strings.HasPrefix(name, "OPENAI_") || name == "CODEX_HOME"
+		return strings.HasPrefix(upper, "OPENAI_") || upper == "CODEX_HOME"
 	case "hermes":
-		return strings.HasPrefix(name, "HERMES_") || strings.HasPrefix(name, "OPENAI_") || strings.HasPrefix(name, "ANTHROPIC_") || name == "OPENROUTER_API_KEY" || name == "GROQ_API_KEY" || name == "GEMINI_API_KEY"
+		return strings.HasPrefix(upper, "HERMES_") || strings.HasPrefix(upper, "OPENAI_") || strings.HasPrefix(upper, "ANTHROPIC_") || upper == "OPENROUTER_API_KEY" || upper == "GROQ_API_KEY" || upper == "GEMINI_API_KEY"
 	case "grok":
-		return strings.HasPrefix(name, "XAI_") || strings.HasPrefix(name, "GROK_")
+		return strings.HasPrefix(upper, "XAI_") || strings.HasPrefix(upper, "GROK_")
 	case "antigravity":
-		return strings.HasPrefix(name, "GEMINI_") || strings.HasPrefix(name, "GOOGLE_") || strings.HasPrefix(name, "ANTIGRAVITY_") || strings.HasPrefix(name, "AGY_")
+		return strings.HasPrefix(upper, "GEMINI_") || strings.HasPrefix(upper, "GOOGLE_") || strings.HasPrefix(upper, "ANTIGRAVITY_") || strings.HasPrefix(upper, "AGY_")
 	case "pi":
-		return strings.HasPrefix(name, "PI_") || strings.HasPrefix(name, "OPENAI_") || strings.HasPrefix(name, "ANTHROPIC_") || strings.HasPrefix(name, "GEMINI_") || strings.HasPrefix(name, "GOOGLE_") || strings.HasPrefix(name, "XAI_") || name == "OPENROUTER_API_KEY" || name == "GROQ_API_KEY"
+		return strings.HasPrefix(upper, "PI_") || strings.HasPrefix(upper, "OPENAI_") || strings.HasPrefix(upper, "ANTHROPIC_") || strings.HasPrefix(upper, "GEMINI_") || strings.HasPrefix(upper, "GOOGLE_") || strings.HasPrefix(upper, "XAI_") || upper == "OPENROUTER_API_KEY" || upper == "GROQ_API_KEY"
 	}
 	return false
 }

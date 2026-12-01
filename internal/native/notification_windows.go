@@ -41,10 +41,13 @@ func NotifyAnalysisFailure(message string) error {
 	data.Size = uint32(unsafe.Sizeof(data))
 	tip, _ := windows.UTF16FromString("Daylog")
 	copy(data.Tip[:], tip)
+	data.Tip[len(data.Tip)-1] = 0
 	title, _ := windows.UTF16FromString("Daylog · 分析需要关注")
 	copy(data.Title[:], title)
+	data.Title[len(data.Title)-1] = 0
 	info, _ := windows.UTF16FromString(message)
 	copy(data.Info[:], info)
+	data.Info[len(data.Info)-1] = 0
 	notify := windows.NewLazySystemDLL("shell32.dll").NewProc("Shell_NotifyIconW")
 	if ok, _, _ := notify.Call(0, uintptr(unsafe.Pointer(&data))); ok == 0 {
 		return errors.New("Windows notification submission failed")
