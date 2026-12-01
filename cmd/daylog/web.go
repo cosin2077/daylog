@@ -50,11 +50,30 @@ type webServer struct {
 	getSecret     func() string
 	inspectUpdate func(context.Context, string, string) (update.Check, error)
 	applyUpdate   func(context.Context, string) (updateResult, error)
+	analyzeBatch  func(context.Context, string, journal.Config) error
 
 	cacheMu     sync.Mutex
 	reportStamp string
 	reportHTML  []byte
 	frameCache  map[string][]byte
+
+	analyzeMu     sync.Mutex
+	analyzeJob    webAnalyzeJob
+	analyzeCancel context.CancelFunc
+}
+
+type webAnalyzeJob struct {
+	Running     bool       `json:"running"`
+	Total       int        `json:"total"`
+	Completed   int        `json:"completed"`
+	Succeeded   int        `json:"succeeded"`
+	Failed      int        `json:"failed"`
+	Skipped     int        `json:"skipped"`
+	CurrentID   string     `json:"current_id,omitempty"`
+	CurrentSpan string     `json:"current_span,omitempty"`
+	LastError   string     `json:"last_error,omitempty"`
+	Message     string     `json:"message,omitempty"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
 }
 
 type webConfigResponse struct {
@@ -102,6 +121,7 @@ type webStateResponse struct {
 	Privacy           journal.PrivacyInfo `json:"privacy"`
 	Agents            []journal.AgentInfo `json:"agents"`
 	Status            webStatusState      `json:"status"`
+	AnalyzeJob        webAnalyzeJob       `json:"analyze_job"`
 	Notion            webNotionState      `json:"notion"`
 	Defaults          webDefaults         `json:"defaults"`
 }
@@ -165,12 +185,14 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 		setSecret: native.SetSecret,
 		getSecret: native.Secret,
 	}
+	defer ws.stopAnalyzeJob()
 	srv := &http.Server{
 		Handler:           ws.routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
 		<-ctx.Done()
+		ws.stopAnalyzeJob()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
@@ -222,6 +244,7 @@ func (ws *webServer) routes() http.Handler {
 	mux.HandleFunc("/api/config", ws.withCSRF(ws.handleSaveConfig))
 	mux.HandleFunc("/api/theme", ws.withCSRF(ws.handleTheme))
 	mux.HandleFunc("/api/daemon", ws.withCSRF(ws.handleDaemon))
+	mux.HandleFunc("/api/analyze", ws.withCSRF(ws.handleAnalyze))
 	mux.HandleFunc("/api/forget", ws.withCSRF(ws.handleForget))
 	mux.HandleFunc("/api/notion", ws.withCSRF(ws.handleSaveNotion))
 	mux.HandleFunc("/api/notion/check", ws.withCSRF(ws.handleCheckNotion))
@@ -460,8 +483,9 @@ func (ws *webServer) buildState() (webStateResponse, error) {
 		},
 		Privacy: journal.PrivacySummary(cfg),
 		Agents:  journal.Agents(),
-		Status:  st,
-		Notion:  ns,
+		Status:     st,
+		AnalyzeJob: ws.currentAnalyzeJob(),
+		Notion:     ns,
 		Defaults: webDefaults{
 			BlockedApps:          journal.DefaultBlockedApps(),
 			BlockedTitleKeywords: journal.DefaultBlockedTitleKeywords(),
@@ -934,11 +958,307 @@ func (ws *webServer) handleSaveNotion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (ws *webServer) currentAnalyzeJob() webAnalyzeJob {
+	ws.analyzeMu.Lock()
+	defer ws.analyzeMu.Unlock()
+	return ws.analyzeJob
+}
+
+func (ws *webServer) stopAnalyzeJob() {
+	ws.analyzeMu.Lock()
+	cancel := ws.analyzeCancel
+	ws.analyzeMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"` // start | stop
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	switch req.Action {
+	case "stop":
+		ws.stopAnalyzeJob()
+		state, _ := ws.buildState()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "正在停止批量整理…", "state": state})
+		return
+	case "", "start":
+		ws.analyzeMu.Lock()
+		if ws.analyzeJob.Running {
+			ws.analyzeMu.Unlock()
+			state, _ := ws.buildState()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "整理任务已在运行中", "state": state})
+			return
+		}
+		pending, err := ws.store.Pending(0)
+		if err != nil {
+			ws.analyzeMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, "读取待整理队列失败："+err.Error())
+			return
+		}
+		if len(pending) == 0 {
+			ws.analyzeMu.Unlock()
+			state, _ := ws.buildState()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "当前没有待整理的记录", "state": state})
+			return
+		}
+		cfg, err := journal.ReadConfig(ws.store.Root)
+		if err != nil {
+			ws.analyzeMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, "读取配置失败："+err.Error())
+			return
+		}
+		key := cfg.AI.APIKey
+		if key == "" && cfg.AI.KeyEnv != "" {
+			key = os.Getenv(cfg.AI.KeyEnv)
+		}
+		if key == "" && ws.getSecret != nil {
+			key = ws.getSecret()
+		}
+		jobCtx, cancel := context.WithCancel(context.Background())
+		ws.analyzeCancel = cancel
+		ws.analyzeJob = webAnalyzeJob{
+			Running: true,
+			Total:   len(pending),
+			Message: fmt.Sprintf("开始整理 %d 段待处理记录…", len(pending)),
+		}
+		ws.analyzeMu.Unlock()
+
+		go func(batches []journal.Batch) {
+			defer cancel()
+			stopped := false
+			for _, b := range batches {
+				if jobCtx.Err() != nil {
+					stopped = true
+					break
+				}
+				span := b.Start.Local().Format("15:04") + "–" + b.End.Local().Format("15:04")
+				ws.analyzeMu.Lock()
+				ws.analyzeJob.CurrentID = b.ID
+				ws.analyzeJob.CurrentSpan = span
+				ws.analyzeMu.Unlock()
+
+				if b.LastError != "" {
+					if rErr := ws.store.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+						ws.analyzeMu.Lock()
+						ws.analyzeJob.Skipped++
+						ws.analyzeJob.Completed++
+						ws.analyzeMu.Unlock()
+						continue
+					}
+				}
+				var aErr error
+				if ws.analyzeBatch != nil {
+					aErr = ws.analyzeBatch(jobCtx, b.ID, cfg)
+				} else {
+					aErr = ws.store.AnalyzeConfigured(jobCtx, b.ID, cfg, key, "", nil)
+				}
+				ws.analyzeMu.Lock()
+				ws.analyzeJob.Completed++
+				if aErr == nil {
+					ws.analyzeJob.Succeeded++
+					ws.invalidateReportCache()
+				} else if errors.Is(aErr, os.ErrNotExist) {
+					ws.analyzeJob.Skipped++
+				} else if jobCtx.Err() != nil {
+					stopped = true
+					ws.analyzeJob.Completed--
+					ws.analyzeMu.Unlock()
+					break
+				} else {
+					ws.analyzeJob.Failed++
+					ws.analyzeJob.LastError = analysisReason(aErr.Error())
+				}
+				ws.analyzeMu.Unlock()
+			}
+			now := time.Now()
+			ws.analyzeMu.Lock()
+			ws.analyzeJob.Running = false
+			ws.analyzeJob.CurrentID = ""
+			ws.analyzeJob.CurrentSpan = ""
+			ws.analyzeJob.FinishedAt = &now
+			ws.analyzeCancel = nil
+			if stopped {
+				ws.analyzeJob.Message = fmt.Sprintf("已停止整理：完成 %d / %d 段（成功 %d，失败 %d）", ws.analyzeJob.Completed, ws.analyzeJob.Total, ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+			} else if ws.analyzeJob.Failed > 0 {
+				ws.analyzeJob.Message = fmt.Sprintf("整理结束：成功 %d 段，失败 %d 段", ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+			} else {
+				ws.analyzeJob.Message = fmt.Sprintf("全部整理完成：成功 %d 段", ws.analyzeJob.Succeeded)
+			}
+			ws.analyzeMu.Unlock()
+		}(pending)
+
+		state, _ := ws.buildState()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": fmt.Sprintf("已开始后台批量整理 %d 段记录", len(pending)), "state": state})
+		return
+	default:
+		writeJSONError(w, http.StatusBadRequest, "不支持的整理操作")
+	}
+}
+
 func (ws *webServer) invalidateReportCache() {
 	ws.cacheMu.Lock()
 	ws.reportStamp = ""
 	ws.reportHTML = nil
 	ws.cacheMu.Unlock()
+}
+
+func (ws *webServer) snapshotAnalyzeJob() webAnalyzeJob {
+	ws.analyzeMu.Lock()
+	defer ws.analyzeMu.Unlock()
+	return ws.analyzeJob
+}
+
+func (ws *webServer) stopAnalyzeJob() {
+	ws.analyzeMu.Lock()
+	cancel := ws.analyzeCancel
+	ws.analyzeMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (ws *webServer) resolveAPIKey(c journal.Config) string {
+	if c.AI.APIKey != "" {
+		return c.AI.APIKey
+	}
+	if c.AI.KeyEnv != "" {
+		if v := os.Getenv(c.AI.KeyEnv); v != "" {
+			return v
+		}
+	}
+	if ws.getSecret != nil {
+		return ws.getSecret()
+	}
+	return ""
+}
+
+func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"` // start | stop
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	switch req.Action {
+	case "stop":
+		ws.stopAnalyzeJob()
+		state, _ := ws.buildState()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "正在停止批量整理…", "state": state})
+		return
+	case "start", "":
+		ws.analyzeMu.Lock()
+		if ws.analyzeJob.Running {
+			ws.analyzeMu.Unlock()
+			state, _ := ws.buildState()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "整理任务已在运行中", "state": state})
+			return
+		}
+		cfg, err := journal.ReadConfig(ws.store.Root)
+		if err != nil {
+			ws.analyzeMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		pending, err := ws.store.Pending(0)
+		if err != nil {
+			ws.analyzeMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if len(pending) == 0 {
+			ws.analyzeMu.Unlock()
+			state, _ := ws.buildState()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "当前没有待整理的记录", "state": state})
+			return
+		}
+		jobCtx, cancel := context.WithCancel(context.Background())
+		ws.analyzeCancel = cancel
+		ws.analyzeJob = webAnalyzeJob{
+			Running: true,
+			Total:   len(pending),
+			Message: fmt.Sprintf("开始整理 %d 段待处理记录…", len(pending)),
+		}
+		ws.analyzeMu.Unlock()
+
+		key := ws.resolveAPIKey(cfg)
+		go func(batches []journal.Batch, c journal.Config, apiKey string) {
+			defer cancel()
+			for _, b := range batches {
+				if jobCtx.Err() != nil {
+					break
+				}
+				span := b.Start.Local().Format("15:04") + "–" + b.End.Local().Format("15:04")
+				ws.analyzeMu.Lock()
+				ws.analyzeJob.CurrentID = b.ID
+				ws.analyzeJob.CurrentSpan = span
+				ws.analyzeMu.Unlock()
+
+				if b.LastError != "" {
+					if rErr := ws.store.RequestRetry(b.ID); errors.Is(rErr, os.ErrNotExist) {
+						ws.analyzeMu.Lock()
+						ws.analyzeJob.Skipped++
+						ws.analyzeJob.Completed++
+						ws.analyzeMu.Unlock()
+						continue
+					}
+				}
+				var aErr error
+				if ws.analyzeBatch != nil {
+					aErr = ws.analyzeBatch(jobCtx, b.ID, c)
+				} else {
+					aErr = ws.store.AnalyzeConfigured(jobCtx, b.ID, c, apiKey, "", nil)
+				}
+				ws.analyzeMu.Lock()
+				if errors.Is(aErr, os.ErrNotExist) {
+					ws.analyzeJob.Skipped++
+				} else if aErr != nil {
+					if jobCtx.Err() == nil {
+						ws.analyzeJob.Failed++
+						ws.analyzeJob.LastError = analysisReason(aErr.Error())
+					}
+				} else {
+					ws.analyzeJob.Succeeded++
+					ws.invalidateReportCache()
+				}
+				if jobCtx.Err() == nil {
+					ws.analyzeJob.Completed++
+				}
+				ws.analyzeMu.Unlock()
+			}
+			now := time.Now()
+			ws.analyzeMu.Lock()
+			ws.analyzeJob.Running = false
+			ws.analyzeJob.CurrentID = ""
+			ws.analyzeJob.CurrentSpan = ""
+			ws.analyzeJob.FinishedAt = &now
+			ws.analyzeCancel = nil
+			switch {
+			case jobCtx.Err() != nil:
+				ws.analyzeJob.Message = fmt.Sprintf("已停止整理：完成 %d / %d 段（成功 %d，失败 %d）", ws.analyzeJob.Completed, ws.analyzeJob.Total, ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+			case ws.analyzeJob.Failed == 0:
+				ws.analyzeJob.Message = fmt.Sprintf("整理完成：成功 %d 段", ws.analyzeJob.Succeeded)
+			default:
+				ws.analyzeJob.Message = fmt.Sprintf("整理结束：成功 %d 段，失败 %d 段", ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
+			}
+			ws.analyzeMu.Unlock()
+		}(pending, cfg, key)
+
+		state, _ := ws.buildState()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已开始整理 %d 段待处理记录", len(pending)),
+			"state":   state,
+		})
+	default:
+		writeJSONError(w, http.StatusBadRequest, "不支持的整理操作")
+	}
 }
 
 func (ws *webServer) handleTheme(w http.ResponseWriter, r *http.Request) {

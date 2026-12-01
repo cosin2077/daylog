@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.18.1"
+var version = "0.18.2"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -590,11 +590,15 @@ func executeCommand(args []string) error {
 		f := flags("analyze")
 		asJSON := f.Bool("json", false, "JSON output")
 		id := f.String("batch", "", "batch ID")
+		all := f.Bool("all", false, "analyze all pending batches sequentially")
 		agent := f.String("agent", "", "choose a local agent instead of configured API")
 		allowBattery := f.Bool("allow-battery", false, "explicit battery override")
 		retry := f.Bool("retry", false, "retry a failed batch now without resetting daily budgets")
 		if err = f.Parse(args[1:]); err != nil {
 			return err
+		}
+		if *all && *id != "" {
+			return errors.New("--all 不能与 --batch 同时使用")
 		}
 		if *id != "" {
 			if _, e := s.Batch(*id); e != nil {
@@ -614,6 +618,57 @@ func executeCommand(args []string) error {
 		}
 		if !journal.PowerPolicy(c, env).CanAnalyze && !*allowBattery {
 			return errors.New("analysis paused by power policy; --allow-battery explicitly overrides it")
+		}
+		if *all {
+			pending, err := s.Pending(0)
+			if err != nil {
+				return err
+			}
+			if len(pending) == 0 {
+				return result(*asJSON, map[string]any{"state": "no_pending_batches", "total": 0}, "没有待整理的记录。")
+			}
+			key := apiKey(c)
+			succeeded, failed, skipped := 0, 0, 0
+			var errs []string
+			for i, b := range pending {
+				if ctx.Err() != nil {
+					break
+				}
+				if *retry && b.LastError != "" {
+					if rErr := s.RequestRetry(b.ID); rErr != nil && errors.Is(rErr, os.ErrNotExist) {
+						skipped++
+						continue
+					}
+				}
+				span := b.Start.Local().Format("01-02 15:04") + "–" + b.End.Local().Format("15:04")
+				label := fmt.Sprintf("[%d/%d] 正在整理 %s", i+1, len(pending), span)
+				aErr := withProgress(!*asJSON, label, func() error {
+					return s.AnalyzeConfigured(ctx, b.ID, c, key, *agent, nil)
+				})
+				if aErr == nil {
+					succeeded++
+					if !*asJSON {
+						fmt.Printf("  %s [%d/%d] %s 已整理\n", cGreen(os.Stdout, "✓"), i+1, len(pending), span)
+					}
+				} else if errors.Is(aErr, os.ErrNotExist) {
+					skipped++
+				} else {
+					failed++
+					reason := analysisReason(aErr.Error())
+					errs = append(errs, b.ID+": "+reason)
+					if !*asJSON {
+						fmt.Printf("  %s [%d/%d] %s 失败：%s\n", cRed(os.Stdout, "✕"), i+1, len(pending), span, reason)
+					}
+				}
+			}
+			msg := fmt.Sprintf("批量整理完成：共 %d 段，成功 %d 段", len(pending), succeeded)
+			if failed > 0 {
+				msg += fmt.Sprintf("，失败 %d 段", failed)
+			}
+			if skipped > 0 {
+				msg += fmt.Sprintf("，跳过 %d 段", skipped)
+			}
+			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "succeeded": succeeded, "failed": failed, "skipped": skipped, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
 		}
 		if *id == "" {
 			pending, err := s.Pending(0)

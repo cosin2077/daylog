@@ -225,4 +225,20 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"0.99.0"`) {
 		t.Fatalf("unexpected update install response: %d %s", rec.Code, rec.Body.String())
 	}
+
+	// 13. POST /api/analyze handles empty queue and stop cleanly.
+	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"start"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "没有待整理的记录") {
+		t.Fatalf("unexpected empty analyze response: %d %s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/analyze", strings.NewReader(`{"action":"stop"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected analyze stop response: %d %s", rec.Code, rec.Body.String())
+	}
 }

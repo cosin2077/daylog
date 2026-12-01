@@ -346,6 +346,7 @@ _daylog() {
     completion) _values 'shell' zsh bash fish powershell ;;
     update) _values 'option' --check --json ;;
     status) _values 'option' --verbose --json ;;
+    analyze) _values 'option' --all --retry --allow-battery --batch --agent --json ;;
     web|ui) _values 'option' --addr --no-open ;;
   esac
 }

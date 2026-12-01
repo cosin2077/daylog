@@ -10,7 +10,7 @@ var commandUsage = map[string]string{
 	"web":        webHelp,
 	"config":     configHelp,
 	"pending":    "daylog pending [--limit N] [--json] [--prepare]\n\n文本默认最多显示 10 段；JSON 默认返回完整数组。显式 --limit 的 JSON 各项含 queue_total/queue_has_more。空数组表示队列为空。普通查询只预览上下文；手工读图前用 --prepare --json 冻结所选批次的关联候选。",
-	"analyze":    "daylog analyze [ID | --batch ID] [--retry] [--agent NAME] [--allow-battery] [--json]\n\n整理一段记录。先用 daylog pending 查看待整理内容；--retry 立即重试，不重置额度。",
+	"analyze":    "daylog analyze [ID | --batch ID | --all] [--retry] [--agent NAME] [--allow-battery] [--json]\n\n整理一段或全部待整理记录（--all 依次清理全部队列）。先用 daylog pending 查看待整理内容；--retry 立即重试，不重置额度。",
 	"pause":      "daylog pause [30m|1h|--minutes 30] [--json]\n\n暂停 1–1440 分钟（支持 30m / 1h / 45 等自然写法），到时自动恢复。提前恢复：daylog resume。",
 	"resume":     "daylog resume [--json]\n\n恢复记录，并确认后台已经恢复。",
 	"forget":     "daylog forget [15m|--minutes 15] [--json]\n\n立即清理最近 1–1440 分钟（默认 15 分钟，支持 15m / 1h 等自然写法）的本地截图、草稿、待整理批次、日记和对应诊断日志；不影响此前历史。",

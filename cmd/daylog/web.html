@@ -405,6 +405,12 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .check-dot.error{background:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
 .check-item-title{font-weight:620;color:var(--ink)}
 .check-item-detail{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5;word-break:break-word}
+.analyze-box{margin-top:14px;padding:12px 14px;border-radius:11px;border:1px solid var(--line-strong);background:var(--bg)}
+.analyze-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--ink)}
+.analyze-track{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:9px}
+.analyze-fill{height:100%;width:0;border-radius:999px;background:var(--solar);transition:width .3s ease,background .3s ease}
+.analyze-fill.done{background:var(--accent)}
+.analyze-err{margin-top:7px;font-size:12px;color:var(--danger);line-height:1.45}
 </style>
 </head>
 <body>
@@ -519,11 +525,21 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         </div>
         <div class="action-row">
           <button id="act-start" class="btn btn-primary" type="button">开始记录</button>
+          <button id="act-analyze" class="btn btn-solar hidden" type="button">立即整理队列</button>
+          <button id="act-analyze-stop" class="btn btn-danger hidden" type="button">停止整理</button>
           <button id="act-pause" class="btn" type="button">暂停 30 分钟</button>
           <button id="act-resume" class="btn btn-solar" type="button">恢复记录</button>
           <button id="act-restart" class="btn" type="button">重启后台</button>
           <button id="act-stop" class="btn btn-danger" type="button">停止记录</button>
           <button id="act-forget-15" class="btn btn-danger" type="button">擦除最近 15 分钟</button>
+        </div>
+        <div id="analyze-box" class="analyze-box hidden" role="status" aria-live="polite">
+          <div class="analyze-head">
+            <span id="analyze-status-text">准备整理…</span>
+            <span id="analyze-count-text" class="mono muted">0 / 0</span>
+          </div>
+          <div class="analyze-track"><div id="analyze-fill" class="analyze-fill"></div></div>
+          <div id="analyze-err" class="analyze-err hidden"></div>
         </div>
       </div>
     </section>
@@ -1146,6 +1162,33 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     $('act-resume').classList.toggle('hidden', !st.running || !st.paused);
     $('act-restart').classList.toggle('hidden', !st.running);
     $('act-stop').classList.toggle('hidden', !st.running);
+
+    const aj = serverState.analyze_job || {};
+    const canAnalyze = (st.pending || 0) > 0 && !aj.running;
+    $('act-analyze').classList.toggle('hidden', !canAnalyze);
+    $('act-analyze').textContent = '立即整理队列（' + (st.pending || 0) + ' 段）';
+    $('act-analyze-stop').classList.toggle('hidden', !aj.running);
+
+    const showBox = !!aj.running || (aj.total || 0) > 0;
+    $('analyze-box').classList.toggle('hidden', !showBox);
+    if(showBox){
+      const total = Math.max(1, aj.total || 1);
+      const done = Math.min(total, aj.completed || 0);
+      const pct = aj.running ? Math.max(6, Math.round(done * 100 / total)) : 100;
+      $('analyze-fill').style.width = pct + '%';
+      $('analyze-fill').classList.toggle('done', !aj.running && (aj.failed || 0) === 0);
+      $('analyze-count-text').textContent = done + ' / ' + (aj.total || 0);
+      if(aj.running){
+        const span = aj.current_span ? ('（' + aj.current_span + '）') : '';
+        $('analyze-status-text').textContent = '正在整理第 ' + Math.min(total, done + 1) + ' / ' + total + ' 段' + span + ' · 成功 ' + (aj.succeeded || 0) + (aj.failed ? (' · 失败 ' + aj.failed) : '');
+      }else{
+        $('analyze-status-text').textContent = aj.message || ('整理完成：成功 ' + (aj.succeeded || 0) + ' 段');
+      }
+      const hasErr = !!(aj.last_error);
+      $('analyze-err').classList.toggle('hidden', !hasErr);
+      $('analyze-err').textContent = hasErr ? ('最近失败原因：' + aj.last_error) : '';
+    }
+    syncAnalyzePoll(!!aj.running);
   }
 
   function renderAI(){
@@ -1707,6 +1750,50 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('act-resume').addEventListener('click', () => runDaemon('resume'));
   $('act-restart').addEventListener('click', () => runDaemon('restart'));
   $('act-stop').addEventListener('click', () => runDaemon('stop'));
+
+  // Async batch analysis queue
+  let analyzePollTimer = 0;
+  let wasAnalyzeRunning = false;
+  function syncAnalyzePoll(running){
+    if(running){
+      wasAnalyzeRunning = true;
+      if(!analyzePollTimer){
+        analyzePollTimer = setInterval(async () => {
+          try{
+            const st = await apiGet('/api/state');
+            applyServerState(st, false, false);
+          }catch(_){}
+        }, 1800);
+      }
+    }else{
+      if(analyzePollTimer){ clearInterval(analyzePollTimer); analyzePollTimer = 0; }
+      if(wasAnalyzeRunning){
+        wasAnalyzeRunning = false;
+        const aj = (serverState && serverState.analyze_job) || {};
+        toast(aj.message || '批量整理已结束', (aj.failed || 0) > 0 ? 'err' : 'ok');
+      }
+    }
+  }
+  $('act-analyze').addEventListener('click', async () => {
+    const btn = $('act-analyze');
+    btn.disabled = true;
+    try{
+      const res = await apiPost('/api/analyze', { action: 'start' });
+      if(res.state) applyServerState(res.state, false, false);
+      toast(res.message || '已开始批量整理', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+    finally{ btn.disabled = false; }
+  });
+  $('act-analyze-stop').addEventListener('click', async () => {
+    const btn = $('act-analyze-stop');
+    btn.disabled = true;
+    try{
+      const res = await apiPost('/api/analyze', { action: 'stop' });
+      if(res.state) applyServerState(res.state, false, false);
+      toast(res.message || '正在停止整理…', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+    finally{ btn.disabled = false; }
+  });
 
   async function runForget(minutes){
     if(!confirm('确定要永久清理最近 ' + minutes + ' 分钟的本地截图、待整理批次与日记记录吗？此操作不可撤销。')) return;
