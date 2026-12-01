@@ -22,21 +22,22 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.17.3"
+var version = "0.18.0"
 
 const help = `Daylog — 自动记录今天做了什么
 
-  daylog start    开始记录（首次需授权录屏）
-  daylog today    查看今天的日记
-  daylog report   打开日／周／月可视化报告
-  daylog web      打开本地可视化配置控制台
-  daylog status   查看运行状态和待整理记录
-  daylog stop     停止记录
-  daylog restart  重启后台，保留暂停和登录自启设置
-  daylog config   查看或配置模型（可选，使用 config -h 查看方法）
-  daylog notion   配置每日 Notion 同步（可选）
-  daylog update   更新版本
-  daylog -h       显示帮助（直接运行 daylog 也可以）
+  daylog start       开始记录（首次需授权录屏）
+  daylog today       查看今天的日记（快捷：daylog yesterday / today -2）
+  daylog report      打开日／周／月复盘报告（快捷：daylog week / month）
+  daylog web         打开本地可视化配置控制台（别名：daylog ui）
+  daylog pause 30m   暂停记录（支持 30m / 1h 等自然写法）；resume 恢复
+  daylog status      查看运行状态和待整理记录
+  daylog stop        停止记录；restart 停止并重启后台
+  daylog config      查看或配置模型（config -h 查看完整选项）
+  daylog notion      配置或同步 Notion（可选）
+  daylog update      检查或安装更新
+  daylog completion  生成 zsh / bash / fish / powershell 自动补全脚本
+  daylog -h          显示帮助（终端直接运行 daylog 可进入快捷菜单）
 
 配置、截图和日记都在 ~/.daylog。
 自动使用本机 Agent 的模型配置，整理时可能调用云端服务。
@@ -160,11 +161,22 @@ func executeCommand(args []string) error {
 		}
 	}
 	args = filtered
+	if len(args) == 0 {
+		if isTTY(os.Stdin) && isTTY(os.Stdout) {
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			return runInteractiveMenu(ctx, root, customRoot)
+		}
+		printHelp(help)
+		return nil
+	}
+	args = expandCommandAlias(args)
 	if len(args) > 1 && args[0] == "help" && args[1] != "--advanced" {
-		if _, ok := commandUsage[args[1]]; !ok {
+		target := expandCommandAlias(args[1:])
+		if _, ok := commandUsage[target[0]]; !ok {
 			return unknownCommand(args[1])
 		}
-		printHelp(subcommandHelp(strings.Join(args[1:], " ")))
+		printHelp(subcommandHelp(strings.Join(target, " ")))
 		return nil
 	}
 	if len(args) > 1 && args[0] != "help" {
@@ -177,13 +189,16 @@ func executeCommand(args []string) error {
 			}
 		}
 	}
-	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if len(args) > 1 && args[1] == "--advanced" {
 			printHelp(advancedHelp)
 		} else {
 			printHelp(help)
 		}
 		return nil
+	}
+	if args[0] == "completion" {
+		return completionCommand(args[1:])
 	}
 	if args[0] == "version" || args[0] == "--version" {
 		asJSON, err := jsonOption("version", args[1:])
@@ -386,59 +401,10 @@ func executeCommand(args []string) error {
 			}
 			return nil
 		}
-		exe, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		exe, err = filepath.EvalSymlinks(exe)
-		if err != nil {
-			return err
-		}
-		app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
-		if platform.IsWindows {
-			app = exe
-		}
-		wasRunning := false
-		restarted := false
-		wasService := false
-		var previousRuntime journal.Status
+		var res updateResult
 		err = withProgress(!*asJSON, "正在下载、校验并安装更新", func() error {
 			var installErr error
-			check, installErr = update.Install(ctx, *source, app, version, *force, func() error {
-				wasService = service.IsLoaded(s.Root)
-				previous, probe := journal.SendControl(s.Root, journal.Control{Op: "status"})
-				if probe != nil {
-					stopped, err := recorderStopped(s.Root)
-					if err != nil {
-						return err
-					}
-					if !stopped || wasService {
-						return errors.New("记录进程仍在运行但控制接口未就绪，请稍后重试更新")
-					}
-					return nil
-				}
-				if err := s.SavePause(previous.Paused, previous.PauseUntil); err != nil {
-					return err
-				}
-				wasRunning = true
-				previousRuntime = previous
-				// Unload the LaunchAgent and wait for the daemon lock. A socket
-				// disappearing does not prove launchd has reaped the exiting process;
-				// kickstart during that gap can succeed without launching a replacement.
-				return stopRuntime(ctx, s.Root)
-			}, func() error {
-				if wasRunning && wasService {
-					home, _ := os.UserHomeDir()
-					if err = service.Start(home, s.Root); err != nil {
-						return errors.New("应用已更新，但后台重启失败；原暂停状态已保留")
-					}
-					if _, err = waitRestartReady(ctx, func() (journal.Status, error) { return journal.SendControl(s.Root, journal.Control{Op: "status"}) }, previousRuntime); err != nil {
-						return errors.New("应用已更新，但后台未就绪；原暂停状态已保留，请运行 daylog doctor 检查")
-					}
-					restarted = true
-				}
-				return nil
-			})
+			res, installErr = performAppUpdate(ctx, s, *source, *force)
 			return installErr
 		})
 		if err != nil {
@@ -446,10 +412,10 @@ func executeCommand(args []string) error {
 		}
 
 		if *asJSON {
-			return output(map[string]any{"state": "updated", "version": check.Available, "restarted": restarted, "manual_restart_needed": wasRunning && !wasService})
+			return output(map[string]any{"state": "updated", "version": res.Check.Available, "restarted": res.Restarted, "manual_restart_needed": res.WasRunning && !res.WasService})
 		}
-		fmt.Printf("已更新至 %s。\n", check.Available)
-		if wasRunning {
+		fmt.Printf("已更新至 %s。\n", res.Check.Available)
+		if res.WasRunning {
 			fmt.Println("更新已保留原暂停状态；运行 daylog status 查看，恢复记录请用 daylog resume。")
 		}
 		return nil

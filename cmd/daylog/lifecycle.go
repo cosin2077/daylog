@@ -13,7 +13,65 @@ import (
 	"daylog/internal/journal"
 	"daylog/internal/native"
 	"daylog/internal/service"
+	"daylog/internal/update"
 )
+
+type updateResult struct {
+	Check      update.Check
+	WasRunning bool
+	WasService bool
+	Restarted  bool
+}
+
+func performAppUpdate(ctx context.Context, s *journal.Store, source string, force bool) (updateResult, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return updateResult{}, err
+	}
+	exe, err = filepath.EvalSymlinks(exe)
+	if err != nil {
+		return updateResult{}, err
+	}
+	app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	if platform.IsWindows {
+		app = exe
+	}
+	var res updateResult
+	var previousRuntime journal.Status
+	res.Check, err = update.Install(ctx, source, app, version, force, func() error {
+		res.WasService = service.IsLoaded(s.Root)
+		previous, probe := journal.SendControl(s.Root, journal.Control{Op: "status"})
+		if probe != nil {
+			stopped, stopErr := recorderStopped(s.Root)
+			if stopErr != nil {
+				return stopErr
+			}
+			if !stopped || res.WasService {
+				return errors.New("记录进程仍在运行但控制接口未就绪，请稍后重试更新")
+			}
+			return nil
+		}
+		if err := s.SavePause(previous.Paused, previous.PauseUntil); err != nil {
+			return err
+		}
+		res.WasRunning = true
+		previousRuntime = previous
+		return stopRuntime(ctx, s.Root)
+	}, func() error {
+		if res.WasRunning && res.WasService {
+			home, _ := os.UserHomeDir()
+			if err := service.Start(home, s.Root); err != nil {
+				return errors.New("应用已更新，但后台重启失败；原暂停状态已保留")
+			}
+			if _, err := waitRestartReady(ctx, func() (journal.Status, error) { return journal.SendControl(s.Root, journal.Control{Op: "status"}) }, previousRuntime); err != nil {
+				return errors.New("应用已更新，但后台未就绪；原暂停状态已保留，请运行 daylog doctor 检查")
+			}
+			res.Restarted = true
+		}
+		return nil
+	})
+	return res, err
+}
 
 func installedExecutable() (string, error) {
 	exe, err := os.Executable()

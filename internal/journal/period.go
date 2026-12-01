@@ -103,6 +103,7 @@ type PeriodReport struct {
 
 type Overview struct {
 	IdleAfterSeconds int            `json:"idle_after_seconds,omitempty"`
+	Theme            string         `json:"theme,omitempty"`
 	Periods          []PeriodReport `json:"periods,omitempty"`
 	Calendar         []PeriodReport `json:"calendar,omitempty"`
 	Anchor           string         `json:"anchor"`
@@ -164,6 +165,7 @@ func (s *Store) Overview(anchor time.Time) (Overview, error) {
 			return err
 		}
 		overview.IdleAfterSeconds = config.IdleSeconds
+		overview.Theme = config.Theme
 		return nil
 	})
 	return overview, err

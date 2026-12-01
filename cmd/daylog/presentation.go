@@ -129,9 +129,13 @@ func writeDoctor(w io.Writer, root string, env native.Environment, c journal.Con
 		permission = "已授权"
 	}
 	if runtime.GOOS == "windows" {
-		doctorRow(w, "捕获方式", "当前用户桌面")
+		doctorRow(w, "捕获方式", cGreen(w, "✓")+" 当前用户桌面")
 	} else {
-		doctorRow(w, "录屏权限", permission)
+		icon := cRed(w, "✕")
+		if env.Permission {
+			icon = cGreen(w, "✓")
+		}
+		doctorRow(w, "录屏权限", icon+" "+permission)
 	}
 	power := "外接电源"
 	if env.OnBattery {
@@ -155,20 +159,22 @@ func writeDoctor(w io.Writer, root string, env native.Environment, c journal.Con
 	}
 	doctorRow(w, "屏幕状态", screen)
 	if valid {
-		doctorRow(w, "配置检查", "正常")
+		doctorRow(w, "配置检查", cGreen(w, "✓")+" 正常")
 		policy := journal.PowerPolicy(c, env)
 		text := "允许整理"
+		icon := cGreen(w, "✓")
 		if !policy.CanAnalyze {
 			text = "暂缓整理"
+			icon = cAmber(w, "!")
 		}
 		if policy.PauseReason != "" {
 			text += " · " + recordingReason(policy.PauseReason)
 		} else if env.OnBattery && !c.Power.AnalyzeOnBattery {
 			text += " · 电池供电，接通电源后再处理"
 		}
-		doctorRow(w, "整理策略", text)
+		doctorRow(w, "整理策略", icon+" "+text)
 	} else {
-		doctorRow(w, "配置检查", "无效，请检查 config.json；暂不能判断整理策略")
+		doctorRow(w, "配置检查", cRed(w, "✕")+" 无效，请检查 config.json；暂不能判断整理策略")
 	}
 	for _, model := range doctorModels(root, c) {
 		text := model.State

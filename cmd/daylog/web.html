@@ -385,6 +385,26 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .muted{color:var(--muted)}
 .divider{height:1px;background:var(--line);margin:14px 0}
 .hidden{display:none!important}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .85s linear infinite}
+.btn-update{gap:6px;position:relative}
+.btn-update svg,.c-ico{width:14px;height:14px;flex:none}
+.btn-update.has-update{border-color:rgba(240,185,91,.55);background:var(--solar-soft);color:var(--solar);font-weight:650}
+.btn-update.has-update:hover{background:var(--solar);color:#141008;border-color:var(--solar)}
+.btn-update.is-done{border-color:rgba(56,189,148,.45);background:var(--accent-soft);color:var(--accent)}
+.btn-update.is-loading{opacity:.88;cursor:wait}
+.check-panel{margin-top:14px;padding:14px 16px;border-radius:12px;border:1px solid var(--line-strong);background:var(--bg)}
+.check-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:650;margin-bottom:10px}
+.check-head.ok{color:var(--accent)}
+.check-head.err{color:var(--danger)}
+.check-list{display:grid;gap:8px}
+.check-item{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.check-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
+.check-dot.ok{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.check-dot.warn{background:var(--solar);box-shadow:0 0 0 3px var(--solar-soft)}
+.check-dot.error{background:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+.check-item-title{font-weight:620;color:var(--ink)}
+.check-item-detail{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5;word-break:break-word}
 </style>
 </head>
 <body>
@@ -407,8 +427,12 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     </div>
     <div class="top-right">
       <span id="daemon-pill" class="pill stopped"><span class="dot"></span><span id="daemon-pill-text">读取中…</span></span>
+      <button id="update-btn" class="btn btn-sm btn-update" type="button" title="检查并安装 Daylog 更新">
+        <svg id="update-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <span id="update-btn-text">检查更新</span>
+      </button>
       <a class="btn btn-sm" href="/report" target="_blank" rel="noopener">查看今日报告 ↗</a>
-      <button id="theme-btn" class="btn btn-sm" type="button" title="切换深浅主题">暖纸浅色</button>
+      <button id="theme-btn" class="btn btn-sm" type="button" title="切换并保存默认主题">暖纸浅色</button>
     </div>
   </div>
 </header>
@@ -932,8 +956,13 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         <div class="divider"></div>
         <div class="action-row">
           <button id="notion-save-btn" class="btn btn-primary" type="button">校验并保存 Notion 设置</button>
+          <button id="notion-check-btn" class="btn" type="button">
+            <svg id="notion-check-ico" class="c-ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+            <span id="notion-check-text">检查连通性</span>
+          </button>
           <button id="notion-toggle-btn" class="btn hidden" type="button">停用同步</button>
         </div>
+        <div id="notion-check-panel" class="check-panel hidden" role="status" aria-live="polite"></div>
       </div>
     </section>
   </main>
@@ -966,17 +995,26 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   let notionTimesDraft = [];
   let dirty = false;
 
-  // Theme sync with report.html
-  function applyTheme(t, persist){
+  // Theme sync with config.json + report.html
+  function applyTheme(t, persistLocal){
     const next = t === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     $('theme-btn').textContent = next === 'dark' ? '暖纸浅色' : '曜石深色';
-    if(persist){ try{ localStorage.setItem('daylog-theme', next); }catch(_){} }
+    if(persistLocal){ try{ localStorage.setItem('daylog-theme', next); }catch(_){} }
   }
   try{ applyTheme(localStorage.getItem('daylog-theme') || 'dark', false); }catch(_){ applyTheme('dark', false); }
-  $('theme-btn').addEventListener('click', () => {
+  $('theme-btn').addEventListener('click', async () => {
     const cur = document.documentElement.getAttribute('data-theme');
-    applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+    const next = cur === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+    if(draft) draft.theme = next;
+    if(serverState && serverState.config) serverState.config.theme = next;
+    try{
+      await apiPost('/api/theme', { theme: next });
+      toast('默认主题已保存为' + (next === 'light' ? '暖纸浅色' : '曜石深色'), 'ok');
+    }catch(err){
+      toast('保存默认主题失败：' + err.message, 'err');
+    }
   });
 
   // Navigation
@@ -1486,6 +1524,131 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     }catch(err){ toast(err.message, 'err'); }
   });
 
+  // Notion live connectivity check
+  function renderNotionCheck(res){
+    const panel = $('notion-check-panel');
+    panel.classList.remove('hidden');
+    panel.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'check-head ' + (res.ok ? 'ok' : 'err');
+    head.textContent = (res.ok ? '✓ ' : '✕ ') + (res.summary || (res.ok ? '检查通过' : '存在连接问题'));
+    panel.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'check-list';
+    (res.items || []).forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'check-item';
+      const dot = document.createElement('span');
+      dot.className = 'check-dot ' + (it.status || 'warn');
+      const body = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'check-item-title';
+      title.textContent = it.label || it.key;
+      const detail = document.createElement('div');
+      detail.className = 'check-item-detail';
+      detail.textContent = it.detail || '';
+      body.appendChild(title);
+      body.appendChild(detail);
+      row.appendChild(dot);
+      row.appendChild(body);
+      list.appendChild(row);
+    });
+    panel.appendChild(list);
+  }
+  $('notion-check-btn').addEventListener('click', async () => {
+    const btn = $('notion-check-btn');
+    const ico = $('notion-check-ico');
+    const txt = $('notion-check-text');
+    btn.disabled = true;
+    ico.classList.remove('hidden');
+    ico.classList.add('spin');
+    txt.textContent = '检查中…';
+    try{
+      const res = await apiPost('/api/notion/check', {
+        token: $('notion-token').value.trim(),
+        page: $('notion-page').value.trim(),
+        database: $('notion-database').value.trim()
+      });
+      renderNotionCheck(res);
+      toast(res.summary || (res.ok ? 'Notion 连通性检查通过' : 'Notion 检查未通过'), res.ok ? 'ok' : 'err');
+    }catch(err){
+      toast('检查失败：' + err.message, 'err');
+    }finally{
+      btn.disabled = false;
+      ico.classList.add('hidden');
+      ico.classList.remove('spin');
+      txt.textContent = '检查连通性';
+    }
+  });
+
+  // Web update check & one-click install
+  let updateInfo = null;
+  let updateBusy = false;
+  function setUpdateUI(mode, label){
+    const btn = $('update-btn');
+    const ico = $('update-ico');
+    const txt = $('update-btn-text');
+    btn.classList.remove('has-update', 'is-loading', 'is-done');
+    ico.classList.remove('spin');
+    btn.disabled = false;
+    if(mode === 'checking' || mode === 'installing'){
+      btn.classList.add('is-loading');
+      ico.classList.add('spin');
+      btn.disabled = true;
+    }else if(mode === 'available'){
+      btn.classList.add('has-update');
+    }else if(mode === 'done'){
+      btn.classList.add('is-done');
+    }
+    txt.textContent = label;
+  }
+  async function checkUpdates(silent){
+    if(updateBusy) return;
+    updateBusy = true;
+    if(!silent) setUpdateUI('checking', '检查中…');
+    try{
+      const res = await apiPost('/api/update', { action: 'check' });
+      updateInfo = res;
+      if(res.upgrade_available){
+        setUpdateUI('available', '更新 v' + res.available);
+        $('update-btn').title = '发现新版本 v' + res.available + '（当前 v' + res.current + '），点击立即更新';
+        if(!silent) toast('发现新版本 v' + res.available + '，再次点击顶栏按钮即可更新', 'ok');
+      }else{
+        setUpdateUI('idle', '已是最新');
+        $('update-btn').title = '当前已是最新版本 v' + res.current + '，点击重新检查';
+        if(!silent) toast('当前已是最新版本（v' + res.current + '）', 'ok');
+      }
+    }catch(err){
+      setUpdateUI('idle', '检查更新');
+      if(!silent) toast(err.message, 'err');
+    }finally{
+      updateBusy = false;
+    }
+  }
+  $('update-btn').addEventListener('click', async () => {
+    if(updateBusy) return;
+    if(!updateInfo || !updateInfo.upgrade_available){
+      await checkUpdates(false);
+      return;
+    }
+    const targetVer = updateInfo.available;
+    if(!confirm('确认下载、校验签名并更新至 Daylog v' + targetVer + ' 吗？后台记录服务会自动保留状态并重启。')) return;
+    updateBusy = true;
+    setUpdateUI('installing', '下载校验中…');
+    toast('正在下载、校验 SHA-256 与发布签名并安装 v' + targetVer + '，请稍候…', 'ok');
+    try{
+      const res = await apiPost('/api/update', { action: 'install' });
+      updateInfo = { current: res.version, available: res.version, upgrade_available: false };
+      setUpdateUI('done', '已更新 v' + res.version);
+      toast((res.message || ('已更新至 v' + res.version)) + '；重新运行 daylog web 即可使用新版控制台', 'ok');
+    }catch(err){
+      setUpdateUI('available', '更新 v' + targetVer);
+      toast(err.message, 'err');
+    }finally{
+      updateBusy = false;
+    }
+  });
+
   // Save & Discard config
   $('discard-btn').addEventListener('click', () => {
     applyServerState(serverState, true);
@@ -1559,6 +1722,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       keyAction = 'keep';
       setDirty(false);
     }
+    if(st.config && (st.config.theme === 'dark' || st.config.theme === 'light')){
+      applyTheme(st.config.theme, true);
+    }
     notionTimesDraft = (st.notion && st.notion.sync_times) ? st.notion.sync_times.slice() : [];
     renderAll();
   }
@@ -1567,6 +1733,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     try{
       const st = await apiGet('/api/state');
       applyServerState(st, true);
+      checkUpdates(true);
     }catch(err){
       toast('读取配置失败：' + err.message, 'err');
     }

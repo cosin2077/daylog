@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"daylog/internal/journal"
@@ -46,6 +47,7 @@ func todayCommand(s *journal.Store, args []string) error {
 		}
 	}
 	if total > 0 {
+		writeTodayMiniCoach(os.Stdout, view)
 		summary := view
 		if summary.EstimatedSeconds > 0 {
 			fmt.Printf("活动估计 %s", statusDuration(time.Duration(summary.EstimatedSeconds)*time.Second))
@@ -101,6 +103,8 @@ func todayCommand(s *journal.Store, args []string) error {
 	}
 	if total == 0 {
 		writeEmptyToday(s, start)
+	} else if count > 0 {
+		fmt.Printf("\n提示：还有 %d 段记录待整理，可运行 daylog analyze 立即整理。\n", count)
 	}
 	if *explain {
 		fmt.Println("\n时长来自截图观察估计；未估时表示记录不足，不能作为精确工时。")

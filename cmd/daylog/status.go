@@ -130,13 +130,13 @@ func statusCommand(s *journal.Store, args []string) error {
 }
 
 func writeStatus(w io.Writer, s journal.Status, now time.Time, running bool) {
-	state := "● Daylog · 后台运行"
+	state := cGreen(w, "●") + " " + cBold(w, "Daylog · 后台运行")
 	if !running {
-		state = "○ Daylog · 已停止"
+		state = cDim(w, "○") + " " + cBold(w, "Daylog · 已停止")
 	} else if s.Paused {
-		state = "Ⅱ Daylog · 已暂停"
+		state = cAmber(w, "Ⅱ") + " " + cBold(w, "Daylog · 已暂停")
 	} else if s.Error != "" {
-		state = "! Daylog · 采集等待恢复"
+		state = cAmber(w, "!") + " " + cBold(w, "Daylog · 采集等待恢复")
 	}
 	fmt.Fprintln(w, state)
 	writeWorkStatus(w, s.TodayWorkTime)
@@ -251,14 +251,22 @@ func statusBytes(size int64) string {
 
 func writeCompactStatus(w io.Writer, s journal.Status, now time.Time, running bool) {
 	state := "正在记录"
+	dot := cGreen(w, "●")
 	if !running {
 		state = "已停止"
+		dot = cDim(w, "○")
 	} else if s.Paused {
 		state = "已暂停"
+		dot = cAmber(w, "◐")
 	} else if s.Error != "" {
 		state = recordingReason(s.Error)
+		dot = cAmber(w, "!")
 	}
-	fmt.Fprintln(w, "Daylog · "+state)
+	if useColor(w) {
+		fmt.Fprintln(w, dot+" "+cBold(w, "Daylog · "+state))
+	} else {
+		fmt.Fprintln(w, "Daylog · "+state)
+	}
 	writeWorkStatus(w, s.TodayWorkTime)
 	if s.Paused && s.PauseUntil != nil {
 		fmt.Fprintln(w, "  自动恢复  "+s.PauseUntil.Local().Format("15:04"))

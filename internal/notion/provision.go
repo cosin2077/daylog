@@ -173,6 +173,67 @@ func (s *Service) syncKey(parts ...string) string {
 func sameID(a, b string) bool {
 	return a != "" && strings.EqualFold(strings.ReplaceAll(a, "-", ""), strings.ReplaceAll(b, "-", ""))
 }
+func (c *Client) CheckToken(ctx context.Context) (string, error) {
+	me, err := c.request(ctx, "GET", "/users/me", nil)
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(str(me["name"]))
+	if name == "" {
+		name = strings.TrimSpace(str(obj(me["bot"])["workspace_name"]))
+	}
+	if name == "" {
+		name = "Notion Integration"
+	}
+	return name, nil
+}
+
+func (c *Client) CheckDatabase(ctx context.Context, parentPage, dbID string) error {
+	normalizedDB, err := ParsePage(dbID)
+	if err != nil {
+		return fmt.Errorf("数据库链接或 ID 格式无效：%w", err)
+	}
+	db, err := c.request(ctx, "GET", "/databases/"+normalizedDB, nil)
+	if err != nil {
+		return err
+	}
+	if db["in_trash"] == true || db["archived"] == true {
+		return errors.New("Notion 数据库已归档或移入回收站，请恢复后重试")
+	}
+	if parentPage != "" {
+		if normalizedParent, pErr := ParsePage(parentPage); pErr == nil {
+			if actualParent := str(obj(db["parent"])["page_id"]); actualParent != "" && !sameID(actualParent, normalizedParent) {
+				return errors.New("该数据库不属于当前填写的目标页面，请确认页面与数据库匹配")
+			}
+		}
+	}
+	sources := items(db["data_sources"])
+	if len(sources) != 1 || str(obj(sources[0])["id"]) == "" {
+		return errors.New("目标数据库的数据源不唯一，请检查数据库配置")
+	}
+	sourceID := str(obj(sources[0])["id"])
+	data, err := c.request(ctx, "GET", "/data_sources/"+sourceID, nil)
+	if err != nil {
+		return err
+	}
+	if data["in_trash"] == true {
+		return errors.New("Notion 数据库数据源已移入回收站，请恢复后重试")
+	}
+	properties := obj(data["properties"])
+	for name, schema := range dailySchema() {
+		actual := obj(properties[name])
+		if actual == nil {
+			return fmt.Errorf("Notion 缺少字段「%s」，请恢复字段名称后重试", name)
+		}
+		for kind := range obj(schema) {
+			if str(actual["type"]) != kind {
+				return fmt.Errorf("Notion 字段「%s」类型不匹配", name)
+			}
+		}
+	}
+	return nil
+}
+
 func (c *Client) CheckParent(ctx context.Context, id string) error {
 	normalized, err := ParsePage(id)
 	if err != nil {

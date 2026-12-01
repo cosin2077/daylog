@@ -204,7 +204,7 @@ function ico(name,cls){const ns='http://www.w3.org/2000/svg',s=document.createEl
 document.querySelectorAll('i[data-icon]').forEach(n=>n.replaceWith(ico(n.dataset.icon,n.className)));
 function currentTheme(){return document.body.dataset.theme==='light'?'light':'dark'}
 function applyTheme(t,persist){t=t==='light'?'light':'dark';document.documentElement.dataset.theme=t;document.body.dataset.theme=t;const btn=$('theme-toggle');if(btn){btn.querySelector('.ic path')?.setAttribute('d',ICONS[t==='dark'?'sun':'moon']);$('theme-lbl').textContent=t==='dark'?'暖纸':'曜石'}if(persist){try{localStorage.setItem('daylog-theme',t)}catch(_){}}if(!$('share').hidden)drawShare()}
-(()=>{let saved='dark';try{saved=localStorage.getItem('daylog-theme')||'dark'}catch(_){}applyTheme(saved,false)})();
+(()=>{let saved=data.theme||'';if(saved!=='light'&&saved!=='dark'){try{saved=localStorage.getItem('daylog-theme')||'dark'}catch(_){saved='dark'}}applyTheme(saved,false)})();
 $('theme-toggle')?.addEventListener('click',()=>applyTheme(currentTheme()==='dark'?'light':'dark',true));
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');let quiet=true;document.documentElement.classList.add('no-anim');
 function disc(root){const btn=root.querySelector(':scope>.disc-btn'),body=root.querySelector(':scope>.disc-body');let timer=0;body.id=body.id||root.id+'-body';btn.setAttribute('aria-controls',body.id);btn.setAttribute('aria-expanded','false');

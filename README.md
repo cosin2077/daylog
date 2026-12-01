@@ -75,15 +75,17 @@
 ## 日常使用
 
 ```sh
+daylog                       # 交互终端直接进入实时状态与 1–6 快捷菜单
 daylog start                 # 开始记录（自动初始化配置、准备后台并检查权限）
-daylog web                   # 打开本地可视化控制台（模型、隐私、采集、Notion 与实时报告）
-daylog today                 # 查看今天摘要；daylog today yesterday 查看昨天
-daylog report                # 生成并打开日／周／月离线 HTML 复盘报告
-daylog pause --minutes 30    # 暂停 1–1440 分钟，到点自动恢复；daylog resume 提前恢复
-daylog forget --minutes 15   # 立即擦除最近 15 分钟的截图、记录与诊断日志
+daylog web                   # 打开本地可视化控制台（别名 daylog ui；支持主题保存、Notion 连通性检查与一键更新）
+daylog today                 # 查看今天摘要与终端微诊断（快捷：daylog yesterday / today -2）
+daylog report                # 生成并打开复盘报告（快捷：daylog week / daylog month）
+daylog pause 30m             # 暂停记录（支持 30m / 1h 等自然写法）；daylog resume 提前恢复
+daylog forget 15m            # 立即擦除最近 N 分钟的截图、记录与诊断日志
 daylog restart               # 重启后台（未运行时直接启动，保留暂停与登录自启设置）
 daylog stop                  # 停止记录（同时关闭登录自启）
 daylog status                # 查看运行状态、今日估时、待整理队列与下一步建议
+daylog completion zsh        # 生成 zsh / bash / fish / powershell 自动补全脚本
 ```
 
 - 首批日记通常约 **15 分钟**后生成，反映屏幕活动估时而非精确打卡工时。

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"daylog/internal/journal"
+	"daylog/internal/update"
 )
 
 func TestValidateLoopbackAddr(t *testing.T) {
@@ -173,5 +175,54 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/frame/invalid-frame-id", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for invalid frame id, got %d", rec.Code)
+	}
+
+	// 10. POST /api/theme persists default theme to config.json and propagates to /report.
+	req = httptest.NewRequest(http.MethodPost, "/api/theme", strings.NewReader(`{"theme":"light"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 theme save, got %d: %s", rec.Code, rec.Body.String())
+	}
+	cfgAfterTheme, err := journal.ReadConfig(s.Root)
+	if err != nil || cfgAfterTheme.Theme != "light" {
+		t.Fatalf("theme was not persisted to config.json: %+v %v", cfgAfterTheme.Theme, err)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/report", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"theme":"light"`) {
+		t.Fatalf("GET /report did not reflect saved light theme: %d", rec.Code)
+	}
+
+	// 11. POST /api/notion/check reports missing token cleanly as structured checklist items.
+	req = httptest.NewRequest(http.MethodPost, "/api/notion/check", strings.NewReader(`{}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"key":"token"`) || !strings.Contains(rec.Body.String(), `"status":"error"`) {
+		t.Fatalf("unexpected notion check response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 12. POST /api/update supports check and install with friendly status responses.
+	ws.inspectUpdate = func(_ context.Context, _, cur string) (update.Check, error) {
+		return update.Check{Current: cur, Available: "0.99.0", Platform: "darwin-arm64", Upgrade: true}, nil
+	}
+	ws.applyUpdate = func(_ context.Context, _ string) (updateResult, error) {
+		return updateResult{Check: update.Check{Current: version, Available: "0.99.0", Upgrade: true}, Restarted: true}, nil
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/update", strings.NewReader(`{"action":"check"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"upgrade_available":true`) {
+		t.Fatalf("unexpected update check response: %d %s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/update", strings.NewReader(`{"action":"install"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"0.99.0"`) {
+		t.Fatalf("unexpected update install response: %d %s", rec.Code, rec.Body.String())
 	}
 }

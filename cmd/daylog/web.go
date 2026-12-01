@@ -26,6 +26,7 @@ import (
 	"daylog/internal/journal"
 	"daylog/internal/native"
 	"daylog/internal/notion"
+	"daylog/internal/update"
 )
 
 //go:embed web.html
@@ -43,10 +44,12 @@ const webHelp = `Daylog — 本地可视化配置控制台
 `
 
 type webServer struct {
-	store     *journal.Store
-	token     string
-	setSecret func(string) error
-	getSecret func() string
+	store         *journal.Store
+	token         string
+	setSecret     func(string) error
+	getSecret     func() string
+	inspectUpdate func(context.Context, string, string) (update.Check, error)
+	applyUpdate   func(context.Context, string) (updateResult, error)
 
 	cacheMu     sync.Mutex
 	reportStamp string
@@ -217,9 +220,12 @@ func (ws *webServer) routes() http.Handler {
 	mux.HandleFunc("/api/frame/", ws.handleFrame)
 	mux.HandleFunc("/api/state", ws.handleState)
 	mux.HandleFunc("/api/config", ws.withCSRF(ws.handleSaveConfig))
+	mux.HandleFunc("/api/theme", ws.withCSRF(ws.handleTheme))
 	mux.HandleFunc("/api/daemon", ws.withCSRF(ws.handleDaemon))
 	mux.HandleFunc("/api/forget", ws.withCSRF(ws.handleForget))
 	mux.HandleFunc("/api/notion", ws.withCSRF(ws.handleSaveNotion))
+	mux.HandleFunc("/api/notion/check", ws.withCSRF(ws.handleCheckNotion))
+	mux.HandleFunc("/api/update", ws.withCSRF(ws.handleUpdate))
 	return ws.securityHeaders(mux)
 }
 
@@ -608,6 +614,9 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	if next.Update.Source == "" {
 		next.Update.Source = current.Update.Source
 	}
+	if next.Theme == "" {
+		next.Theme = current.Theme
+	}
 
 	if err := next.Validate(); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "配置校验未通过："+err.Error())
@@ -617,6 +626,7 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "保存配置失败："+err.Error())
 		return
 	}
+	ws.invalidateReportCache()
 	reloaded := false
 	if _, ctrlErr := journal.SendControl(ws.store.Root, journal.Control{Op: "reload"}); ctrlErr == nil {
 		reloaded = true
@@ -880,6 +890,210 @@ func (ws *webServer) handleSaveNotion(w http.ResponseWriter, r *http.Request) {
 		"message": msg,
 		"state":   state,
 	})
+}
+
+func (ws *webServer) invalidateReportCache() {
+	ws.cacheMu.Lock()
+	ws.reportStamp = ""
+	ws.reportHTML = nil
+	ws.cacheMu.Unlock()
+}
+
+func (ws *webServer) handleTheme(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Theme string `json:"theme"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	theme := strings.TrimSpace(strings.ToLower(req.Theme))
+	if theme != "dark" && theme != "light" {
+		writeJSONError(w, http.StatusBadRequest, "主题必须为 dark 或 light")
+		return
+	}
+	cfg, err := journal.ReadConfig(ws.store.Root)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	cfg.Theme = theme
+	if err := journal.WriteJSON(filepath.Join(ws.store.Root, "config.json"), cfg); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "保存默认主题失败："+err.Error())
+		return
+	}
+	ws.invalidateReportCache()
+	_, _ = journal.SendControl(ws.store.Root, journal.Control{Op: "reload"})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "theme": theme})
+}
+
+type webNotionCheckItem struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Status string `json:"status"` // ok | warn | error
+	Detail string `json:"detail"`
+}
+
+func (ws *webServer) handleCheckNotion(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token    string `json:"token"`
+		Page     string `json:"page"`
+		Database string `json:"database"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16384)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	existing, readErr := notion.ReadSettings(ws.store.Root)
+	hasExisting := readErr == nil && existing.Layout == notion.DailyLayout
+
+	token := strings.TrimSpace(req.Token)
+	tokenSource := "当前输入"
+	if token == "" {
+		secretName := "notion_token"
+		if hasExisting {
+			secretName = existing.SecretName()
+		}
+		saved, sErr := newIntegrationSecrets(ws.store.Root).Get(secretName)
+		if sErr == nil && strings.TrimSpace(saved) != "" {
+			token = strings.TrimSpace(saved)
+			tokenSource = "本机加密凭据"
+		}
+	}
+	page := strings.TrimSpace(req.Page)
+	if page == "" && hasExisting {
+		page = existing.ParentPage
+	}
+	dbID := strings.TrimSpace(req.Database)
+	if dbID == "" && hasExisting {
+		dbID = existing.DailyDatabase
+	}
+
+	var items []webNotionCheckItem
+	allOK := true
+	if token == "" {
+		allOK = false
+		items = append(items,
+			webNotionCheckItem{Key: "token", Label: "API Token 鉴权", Status: "error", Detail: "尚未填写或保存 Notion API Token"},
+			webNotionCheckItem{Key: "parent_page", Label: "目标页面（Parent Page）", Status: "warn", Detail: "请先提供有效 Token 后再检查页面连通性"},
+			webNotionCheckItem{Key: "database", Label: "每日数据库与字段结构", Status: "warn", Detail: "等待 Token 鉴权通过"},
+		)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "summary": "缺少 Notion API Token，无法连接 Notion", "items": items})
+		return
+	}
+
+	client := notion.NewClient(token)
+	checkCtx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+
+	botName, tokenErr := client.CheckToken(checkCtx)
+	if tokenErr != nil {
+		allOK = false
+		items = append(items,
+			webNotionCheckItem{Key: "token", Label: "API Token 鉴权", Status: "error", Detail: "鉴权失败（" + tokenSource + "）：" + tokenErr.Error()},
+			webNotionCheckItem{Key: "parent_page", Label: "目标页面（Parent Page）", Status: "warn", Detail: "Token 无效，未继续检查页面"},
+			webNotionCheckItem{Key: "database", Label: "每日数据库与字段结构", Status: "warn", Detail: "Token 无效，未继续检查数据库"},
+		)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "summary": "Notion Token 鉴权未通过，请检查 Token 是否正确或已失效", "items": items})
+		return
+	}
+	items = append(items, webNotionCheckItem{Key: "token", Label: "API Token 鉴权", Status: "ok", Detail: "已连通（" + tokenSource + " · " + botName + "）"})
+
+	if page == "" {
+		allOK = false
+		items = append(items, webNotionCheckItem{Key: "parent_page", Label: "目标页面（Parent Page）", Status: "error", Detail: "尚未填写目标页面链接或 ID"})
+	} else if pErr := client.CheckParent(checkCtx, page); pErr != nil {
+		allOK = false
+		items = append(items, webNotionCheckItem{Key: "parent_page", Label: "目标页面（Parent Page）", Status: "error", Detail: pErr.Error()})
+	} else {
+		items = append(items, webNotionCheckItem{Key: "parent_page", Label: "目标页面（Parent Page）", Status: "ok", Detail: "页面可正常访问且已授予 Integration 权限"})
+	}
+
+	if dbID == "" {
+		items = append(items, webNotionCheckItem{Key: "database", Label: "每日数据库与字段结构", Status: "warn", Detail: "尚未绑定数据库；点击「校验并保存」时将在目标页面下自动创建"})
+	} else if dbErr := client.CheckDatabase(checkCtx, page, dbID); dbErr != nil {
+		allOK = false
+		items = append(items, webNotionCheckItem{Key: "database", Label: "每日数据库与字段结构", Status: "error", Detail: dbErr.Error()})
+	} else {
+		items = append(items, webNotionCheckItem{Key: "database", Label: "每日数据库与字段结构", Status: "ok", Detail: "数据库连通正常，必需字段（名称 / 日期 / 状态）完整"})
+	}
+
+	summary := "全部检查通过，Notion 自动同步可正常工作"
+	if !allOK {
+		summary = "检测到连接或权限问题，请按下方明细排查"
+	} else if dbID == "" {
+		summary = "Token 与目标页面均已连通，保存设置后将自动建库并启用同步"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": allOK, "summary": summary, "items": items})
+}
+
+func (ws *webServer) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"` // check | install
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	cfg, err := journal.ReadConfig(ws.store.Root)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	source := strings.TrimSpace(cfg.Update.Source)
+	if source == "" {
+		source = journal.DefaultUpdateSource
+	}
+
+	switch req.Action {
+	case "check":
+		checkCtx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		var check update.Check
+		if ws.inspectUpdate != nil {
+			check, err = ws.inspectUpdate(checkCtx, source, version)
+		} else {
+			_, check, err = update.Inspect(checkCtx, source, version)
+		}
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, "检查更新失败："+err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                true,
+			"current":           check.Current,
+			"available":         check.Available,
+			"platform":          check.Platform,
+			"upgrade_available": check.Upgrade,
+			"release_url":       "https://github.com/cosin2077/daylog/releases/tag/v" + check.Available,
+		})
+	case "install":
+		installCtx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		defer cancel()
+		var res updateResult
+		if ws.applyUpdate != nil {
+			res, err = ws.applyUpdate(installCtx, source)
+		} else {
+			res, err = performAppUpdate(installCtx, ws.store, source, false)
+		}
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, "安装更新失败："+err.Error())
+			return
+		}
+		msg := fmt.Sprintf("已更新至 v%s", res.Check.Available)
+		if res.Restarted {
+			msg += "，后台记录服务已自动重启就绪"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                    true,
+			"version":               res.Check.Available,
+			"restarted":             res.Restarted,
+			"manual_restart_needed": res.WasRunning && !res.WasService,
+			"message":               msg,
+		})
+	default:
+		writeJSONError(w, http.StatusBadRequest, "不支持的更新操作")
+	}
 }
 
 func cleanStringList(items []string) []string {

@@ -18,12 +18,28 @@ func (f *commandFlags) prepare(args []string) ([]string, error) {
 			break
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
+			// Allow negative relative day offsets like `daylog today -1` or `daylog today -2`.
+			if f.Name() == "today" {
+				if _, ok := parseNaturalDate(arg, time.Now()); ok {
+					positionals = append(positionals, arg)
+					continue
+				}
+			}
 			key, _, equals := strings.Cut(arg, "=")
 			name := strings.TrimLeft(key, "-")
 			definition := f.Lookup(name)
 			if definition == nil && name != "h" && name != "help" {
 				var supported []string
-				f.VisitAll(func(v *flag.Flag) { supported = append(supported, "--"+v.Name) })
+				best, bestDist := "", 3
+				f.VisitAll(func(v *flag.Flag) {
+					supported = append(supported, "--"+v.Name)
+					if d := editDistance(name, v.Name); d < bestDist {
+						best, bestDist = v.Name, d
+					}
+				})
+				if best != "" {
+					return nil, fmt.Errorf("未知选项 %s；是否想输入 --%s？%s 支持：%s；用 daylog %s -h 查看帮助", readable(key), best, f.Name(), strings.Join(supported, "、"), f.Name())
+				}
 				return nil, fmt.Errorf("未知选项 %s。%s 支持：%s；用 daylog %s -h 查看帮助", readable(key), f.Name(), strings.Join(supported, "、"), f.Name())
 			}
 			options = append(options, arg)
@@ -55,14 +71,21 @@ func (f *commandFlags) prepare(args []string) ([]string, error) {
 					name, value = "period", kind
 				}
 			}
-		}
-		if f.Name() == "today" && (positionals[0] == "today" || positionals[0] == "yesterday") {
-			name = "date"
-			date := time.Now()
-			if positionals[0] == "yesterday" {
-				date = date.AddDate(0, 0, -1)
+			if name == "" {
+				if d, ok := parseNaturalDate(positionals[0], time.Now()); ok {
+					name, value = "date", d
+				}
 			}
-			value = date.Format("2006-01-02")
+		}
+		if f.Name() == "today" {
+			if d, ok := parseNaturalDate(positionals[0], time.Now()); ok {
+				name, value = "date", d
+			}
+		}
+		if f.Name() == "pause" || f.Name() == "forget" {
+			if mins, ok := parseNaturalMinutes(positionals[0]); ok {
+				name, value = "minutes", fmt.Sprintf("%d", mins)
+			}
 		}
 		if name != "" {
 			for _, option := range options {

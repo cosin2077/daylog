@@ -32,6 +32,7 @@ type Config struct {
 	MaxPendingBatches    int               `json:"max_pending_batches"`
 	BlockedApps          []string          `json:"blocked_apps"`
 	BlockedTitleKeywords []string          `json:"blocked_title_keywords"`
+	Theme                string            `json:"theme,omitempty"`
 	Power                PowerConfig       `json:"power"`
 	Agent               AgentConfig       `json:"agent"`
 	Update              UpdateConfig      `json:"update"`
@@ -81,7 +82,7 @@ func DefaultConfig() Config {
 	return Config{IntervalSeconds: 30, Height: 720, Quality: 60, IdleSeconds: 1200,
 		MinSaveSeconds: 90, HeartbeatSeconds: 300, ChangeThreshold: 0.005,
 		BatchSeconds: 900, TargetImages: 4, MaxImages: 8, MaxGapSeconds: 300, MaxImagesPerDay: 1536, RawRetentionDays: 3, ReportRetentionDays: 90, MaxStorageBytes: 256 << 20,
-		MaxPendingBatches: 96, BlockedApps: DefaultBlockedApps(), BlockedTitleKeywords: DefaultBlockedTitleKeywords(),
+		MaxPendingBatches: 96, BlockedApps: DefaultBlockedApps(), BlockedTitleKeywords: DefaultBlockedTitleKeywords(), Theme: "dark",
 		Update:      UpdateConfig{Source: DefaultUpdateSource},
 		Power:       PowerConfig{BatteryIntervalSeconds: 120, LowPowerIntervalSeconds: 180, PauseBelowPercent: 20},
 		Agent:       AgentConfig{Effort: "low", Enabled: true, Order: []string{"claude", "codex", "hermes"}, TimeoutSeconds: 180, InheritLoginEnv: true},
@@ -98,6 +99,9 @@ func DefaultRoot() (string, error) {
 }
 
 func (c Config) Validate() error {
+	if c.Theme != "" && c.Theme != "dark" && c.Theme != "light" {
+		return errors.New("theme must be dark or light")
+	}
 	if c.IntervalSeconds < 10 || c.IntervalSeconds > 600 || c.Height < 360 || c.Height > 1080 || c.Quality < 30 || c.Quality > 90 {
 		return errors.New("interval must be 10..600 seconds, height 360..1080, quality 30..90")
 	}
@@ -206,6 +210,9 @@ func ReadConfig(root string) (Config, error) {
 	}
 	if c.BlockedTitleKeywords == nil {
 		c.BlockedTitleKeywords = []string{}
+	}
+	if c.Theme == "" {
+		c.Theme = "dark"
 	}
 	return c, c.Validate()
 }
