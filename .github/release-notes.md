@@ -1,12 +1,8 @@
-Daylog 0.18.0 全面升级了 `daylog web` 控制台与终端 CLI 交互体验。
+Daylog 0.18.1 修复了 `daylog web` 中 Notion 保存、表单状态与命令行同步一致性的 5 处问题。
 
-- **Web 默认主题持久化**：在 `daylog web` 切换曜石深色 / 暖纸浅色后自动写入 `config.json` 的 `theme` 字段，`/report` 与离线报告同步沿用你的默认主题。
-- **Notion 连通性一键检查**：在 `daylog web` 的 Notion 同步页新增「检查连通性」按钮，逐项实时校验 API Token 鉴权、目标页面权限、每日数据库及必需字段（`名称 / 日期 / 状态`），并给出清晰的分项状态与排查建议。
-- **Web 端一键检查与安装更新**：控制台顶栏新增带平滑加载动效的更新按钮，自动静默检测新版本，支持点击后直接完成下载、SHA-256 与签名校验并自动重启后台。
-- **更聪明友好的 CLI 交互**：
-  - 自然快捷写法与顶层别名：`daylog pause 30m` / `1h`、`daylog forget 15m`、`daylog yesterday`、`daylog today -2`、`daylog week` / `month`、`daylog ui`。
-  - 交互终端快捷菜单：在 TTY 终端直接运行 `daylog` 显示实时运行状态与 1–6 快捷操作菜单（非 TTY 与脚本管道保持纯文本帮助）。
-  - 终端视觉升级与微诊断：在交互终端启用克制配色（自动遵守 `NO_COLOR`），`daylog today` 新增分类占比条、专注诊断与微调建议，`daylog doctor` 采用 `✓ / ! / ✕` 清单化输出。
-  - 参数拼写模糊纠错（如 `--minuts` → `--minutes`）与全平台 Shell 自动补全（`daylog completion zsh|bash|fish|powershell`）。
+- **修复 Web 端 Notion 保存未初始化数据库与 `daily_source`**：保存 Notion 设置时在首次配置、更换页面/数据库或缺少 `daily_source` 时自动调用 `Setup()` 建库/绑定、拉取数据源并校验 `名称 / 日期 / 状态` 字段。
+- **修复 Web 与命令行检查口径不一致**：「检查连通性」现在同步核对本机 `settings.json` 是否已保存且 `daily_source` 就绪，远端正常但本地尚未保存初始化时会明确标黄提醒，确保 Web 全绿与命令行 `daylog notion check` / `sync` 一致。
+- **修复 Notion 表单新输入值被重渲染覆盖**：前端改用独立 `notionDraft`，增删同步时间点或切换状态不再把未保存的输入框内容冲回旧值；后端改用指针字段，支持显式清空设备名或数据库链接。
+- **更清晰的同步报错**：`Deliver()` 入口拦截空的 `daily_source` 并给出修复指引；Notion API 返回 HTTP 400 时附带具体错误说明，便于排查。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。

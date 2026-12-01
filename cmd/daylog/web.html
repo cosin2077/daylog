@@ -955,7 +955,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
         <div class="divider"></div>
         <div class="action-row">
-          <button id="notion-save-btn" class="btn btn-primary" type="button">校验并保存 Notion 设置</button>
+          <button id="notion-save-btn" class="btn btn-primary" type="button">保存 Notion 设置</button>
           <button id="notion-check-btn" class="btn" type="button">
             <svg id="notion-check-ico" class="c-ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
             <span id="notion-check-text">检查连通性</span>
@@ -992,7 +992,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   let aiMode = 'agent';
   let keyAction = 'keep';
   let modeModels = { ollama: 'qwen2.5vl:7b', lmstudio: '', api: '' };
-  let notionTimesDraft = [];
+  let notionDraft = { page: '', database: '', device: '', timezone: '', sync_times: [] };
+  let notionDirty = false;
   let dirty = false;
 
   // Theme sync with config.json + report.html
@@ -1314,22 +1315,23 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       $('notion-toggle-btn').classList.add('hidden');
       $('notion-token-status').textContent = '未配置';
       $('notion-token-hint').textContent = '填写后会立即联网校验目标页面访问权限，并加密保存到本地 credentials.enc。';
-      $('notion-save-btn').textContent = '校验并启用 Notion 同步';
+      $('notion-save-btn').textContent = '保存 Notion 设置';
     }
-    if(!$('notion-page').matches(':focus')){
-      $('notion-page').value = n.parent_page ? ('https://www.notion.so/' + n.parent_page) : '';
+    if($('notion-page').value !== notionDraft.page){
+      $('notion-page').value = notionDraft.page;
     }
-    if(!$('notion-database').matches(':focus')){
-      $('notion-database').value = n.database_id || '';
+    if($('notion-database').value !== notionDraft.database){
+      $('notion-database').value = notionDraft.database;
     }
-    if(!$('notion-device').matches(':focus')){
-      $('notion-device').value = n.device || '';
+    if($('notion-device').value !== notionDraft.device){
+      $('notion-device').value = notionDraft.device;
     }
-    if(!$('notion-timezone').matches(':focus')){
-      $('notion-timezone').value = n.timezone || n.system_timezone || 'Asia/Shanghai';
+    if($('notion-timezone').value !== notionDraft.timezone){
+      $('notion-timezone').value = notionDraft.timezone;
     }
-    renderChips('notion-times-chips', notionTimesDraft, idx => {
-      notionTimesDraft.splice(idx, 1);
+    renderChips('notion-times-chips', notionDraft.sync_times, idx => {
+      notionDraft.sync_times.splice(idx, 1);
+      notionDirty = true;
       renderNotion();
     });
   }
@@ -1487,11 +1489,15 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('adv-max-day-img').addEventListener('input', e => { draft.max_images_per_day = Number(e.target.value) || 1536; setDirty(true); });
   $('adv-storage-mb').addEventListener('input', e => { draft.max_storage_bytes = Math.max(8, Number(e.target.value) || 256) * 1024 * 1024; setDirty(true); });
 
-  // Notion bindings
+  // Notion bindings (dedicated draft so typing is never overwritten by re-renders)
+  $('notion-page').addEventListener('input', e => { notionDraft.page = e.target.value; notionDirty = true; });
+  $('notion-database').addEventListener('input', e => { notionDraft.database = e.target.value; notionDirty = true; });
+  $('notion-device').addEventListener('input', e => { notionDraft.device = e.target.value; notionDirty = true; });
+  $('notion-timezone').addEventListener('input', e => { notionDraft.timezone = e.target.value; notionDirty = true; });
   function addNotionTimeVal(v){
     v = (v || '').trim();
     if(!/^\d{2}:\d{2}$/.test(v)){ toast('时间格式须为 HH:MM，例如 18:00', 'err'); return; }
-    if(!notionTimesDraft.includes(v)){ notionTimesDraft.push(v); notionTimesDraft.sort(); }
+    if(!notionDraft.sync_times.includes(v)){ notionDraft.sync_times.push(v); notionDraft.sync_times.sort(); notionDirty = true; }
     renderNotion();
   }
   $('notion-time-add').addEventListener('click', () => { addNotionTimeVal($('notion-time-input').value); $('notion-time-input').value = ''; });
@@ -1499,21 +1505,27 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   document.querySelectorAll('[data-pick-ntime]').forEach(b => b.addEventListener('click', () => addNotionTimeVal(b.dataset.pickNtime)));
   $('notion-save-btn').addEventListener('click', async () => {
     const btn = $('notion-save-btn');
+    const prevLabel = btn.textContent;
     btn.disabled = true;
+    btn.textContent = '校验并保存中…';
     try{
       const res = await apiPost('/api/notion', {
         token: $('notion-token').value.trim(),
-        page: $('notion-page').value.trim(),
-        database: $('notion-database').value.trim(),
-        device: $('notion-device').value.trim(),
-        timezone: $('notion-timezone').value.trim(),
-        sync_times: notionTimesDraft
+        page: notionDraft.page.trim(),
+        database: notionDraft.database.trim(),
+        device: notionDraft.device.trim(),
+        timezone: notionDraft.timezone.trim(),
+        sync_times: notionDraft.sync_times
       });
       $('notion-token').value = '';
-      applyServerState(res.state, false);
+      notionDirty = false;
+      applyServerState(res.state, false, true);
       toast(res.message || 'Notion 设置已保存', 'ok');
     }catch(err){ toast(err.message, 'err'); }
-    finally{ btn.disabled = false; }
+    finally{
+      btn.disabled = false;
+      if(btn.textContent === '校验并保存中…') btn.textContent = prevLabel;
+    }
   });
   $('notion-toggle-btn').addEventListener('click', async () => {
     const enabled = !(serverState.notion && serverState.notion.enabled);
@@ -1707,7 +1719,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('act-forget-15').addEventListener('click', () => runForget(15));
   document.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => runForget(Number(b.dataset.forget))));
 
-  function applyServerState(st, resetDraft){
+  function applyServerState(st, resetDraft, resetNotion){
     serverState = st;
     if(resetDraft){
       draft = clone(st.config);
@@ -1725,14 +1737,24 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     if(st.config && (st.config.theme === 'dark' || st.config.theme === 'light')){
       applyTheme(st.config.theme, true);
     }
-    notionTimesDraft = (st.notion && st.notion.sync_times) ? st.notion.sync_times.slice() : [];
+    if(resetNotion || !notionDirty){
+      const n = st.notion || {};
+      notionDraft = {
+        page: n.parent_page ? ('https://www.notion.so/' + n.parent_page) : '',
+        database: n.database_id || '',
+        device: n.device || '',
+        timezone: n.timezone || n.system_timezone || 'Asia/Shanghai',
+        sync_times: n.sync_times ? n.sync_times.slice() : []
+      };
+      notionDirty = false;
+    }
     renderAll();
   }
 
   async function init(){
     try{
       const st = await apiGet('/api/state');
-      applyServerState(st, true);
+      applyServerState(st, true, true);
       checkUpdates(true);
     }catch(err){
       toast('读取配置失败：' + err.message, 'err');

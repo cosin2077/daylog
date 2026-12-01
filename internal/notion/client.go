@@ -35,6 +35,7 @@ type Error struct {
 	ReceivedAt  time.Time
 	Status      int
 	Code        string
+	Detail      string
 	Wait        time.Duration
 	Uncertain   bool
 	CommittedID string
@@ -55,6 +56,9 @@ func (e *Error) Error() string {
 	}
 	switch e.Status {
 	case 400:
+		if e.Detail != "" {
+			return "Notion 请求或数据库字段无效（" + e.Detail + "），请运行 daylog notion check 检查配置"
+		}
 		return "Notion 请求或数据库字段无效，请运行 daylog notion check 检查配置"
 	case 401:
 		return "Notion Token 无效或已过期，请重新运行 daylog notion setup"
@@ -148,13 +152,17 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (ma
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		wait, _ := strconv.Atoi(response.Header.Get("Retry-After"))
 		code, _ := result["code"].(string)
+		detail := strings.Join(strings.Fields(str(result["message"])), " ")
+		if runes := []rune(detail); len(runes) > 220 {
+			detail = string(runes[:220]) + "…"
+		}
 		additional, _ := result["additional_data"].(map[string]any)
 		committed, _ := additional["committed_resource_id"].(string)
 		if additional["block_limit"] != nil {
 			code = "block_limit"
 		}
 		uncertain := write && response.StatusCode >= 500 && response.StatusCode != 529
-		return nil, &Error{ReceivedAt: time.Now(), Status: response.StatusCode, Code: code, Wait: time.Duration(max(wait, 0)) * time.Second, Uncertain: uncertain, CommittedID: committed}
+		return nil, &Error{ReceivedAt: time.Now(), Status: response.StatusCode, Code: code, Detail: detail, Wait: time.Duration(max(wait, 0)) * time.Second, Uncertain: uncertain, CommittedID: committed}
 	}
 	return result, nil
 }

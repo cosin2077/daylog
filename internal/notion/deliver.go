@@ -28,6 +28,9 @@ func (s *Service) Deliver(ctx context.Context, day exports.Day) (string, error) 
 	if s.Settings.Layout != DailyLayout {
 		return "", errors.New("Notion 仍为旧版双库配置，请重新运行 daylog notion setup")
 	}
+	if strings.TrimSpace(s.Settings.DailySource) == "" {
+		return "", errors.New("Notion 数据库数据源尚未初始化，请在 daylog web 重新点击「保存 Notion 设置」或运行 daylog notion setup")
+	}
 	zone, err := time.LoadLocation(day.Timezone)
 	if err != nil {
 		return "", errors.New("Notion 时区无效")
