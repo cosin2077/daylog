@@ -341,3 +341,38 @@ func BenchmarkFingerprintJPEG(b *testing.B) {
 		}
 	}
 }
+
+func TestValidateUpdateSource(t *testing.T) {
+	allowed := []string{
+		"https://github.com/cosin2077/daylog/releases/latest/download/release.json",
+		"http://localhost:8080/release.json",
+		"http://LOCALHOST:8080/release.json",
+		"http://127.0.0.1:8080/release.json",
+		"/tmp/daylog/release.json",
+		`D:\a\daylog\daylog\skills\daylog\assets\release.json`,
+	}
+	for _, src := range allowed {
+		c := DefaultConfig()
+		c.Update.Source = src
+		if err := c.Validate(); err != nil {
+			t.Fatalf("expected update source %q to be valid, got %v", src, err)
+		}
+	}
+	rejected := []string{
+		"http://example.com/release.json",
+		"file:///etc/passwd",
+		"ftp://example.com/release.json",
+		"https://user:pass@example.com/release.json",
+		"https://example.com/release.json?token=1",
+		"https://example.com/release.json#frag",
+		"https://example.com/release.json\n",
+		"/tmp/release.json\n",
+	}
+	for _, src := range rejected {
+		c := DefaultConfig()
+		c.Update.Source = src
+		if err := c.Validate(); err == nil {
+			t.Fatalf("expected update source %q to be rejected", src)
+		}
+	}
+}

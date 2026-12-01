@@ -171,7 +171,14 @@ func (c Config) Validate() error {
 }
 
 func validateUpdateSource(raw string) error {
-	u, err := url.Parse(raw)
+	if strings.ContainsAny(raw, "\x00\r\n") {
+		return errors.New("update source must be a clean URL without credentials, query or fragment")
+	}
+	trimmed := strings.TrimSpace(raw)
+	if !strings.Contains(trimmed, "://") {
+		return nil
+	}
+	u, err := url.Parse(trimmed)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("update source must be a clean URL without credentials, query or fragment")
 	}
