@@ -385,7 +385,10 @@ func startRecording(ctx context.Context, s *journal.Store, login, asJSON bool) e
 			retention = "原图分析完即焚"
 		}
 		fmt.Printf("隐私概览：%s · %s · 已屏蔽 %d 个敏感应用、%d 个敏感标题词\n", p.Destination, retention, p.BlockedApps, p.BlockedTitleKeywords)
-		fmt.Println("随时暂停：daylog pause；清理最近记录：daylog forget --minutes 15")
+		fmt.Println("随时暂停：daylog pause；清理最近记录：daylog forget 15m")
+		if ready, reason := journal.ProviderReadiness(cfg, apiKey(cfg)); !ready {
+			fmt.Println("⚠ 提示：" + reason + "；截图会先暂存本地，运行 daylog web 配置模型后即可自动整理。")
+		}
 	}
 	if status.Error != "" {
 		fmt.Println("当前等待：" + recordingReason(status.Error))

@@ -1,6 +1,7 @@
-Daylog 0.18.2 在 Web 控制台与命令行中新增了「立即批量整理队列」功能，轻松清理电池供电或网络波动积压的待处理记录。
+Daylog 0.18.3 新增了 Windows Git Bash 环境变量自动继承，以及模型前置检查与批量整理失败熔断机制。
 
-- **Web 端「立即整理队列」与实时进度条**：在 `daylog web` 概览页的快捷控制区，当存在待整理队列时自动显示「立即整理队列（N 段）」按钮；点击后在后端异步逐段整理（自动放行失败退避批次，并兼容后台守护进程并发不重复处理），页面每 1.8 秒实时刷新当前时段进度条、成功/失败数、今日工作估时与 `/report` 缓存，支持随时点击「停止整理」优雅中断。
-- **CLI 批量整理 `daylog analyze --all`**：终端新增 `daylog analyze --all`（可配合 `--retry`、`--allow-battery`、`--json`），一条命令按顺序清完所有待处理队列并逐段输出进度与汇总。
+- **Windows Git Bash 环境变量自动继承**：在 Windows 上运行 `daylog`（含 CMD、任务计划程序后台与 `daylog web`）调用 Claude / Codex / Hermes 时，自动定位 Git for Windows 的 `bash.exe` 并无弹窗读取 `~/.bashrc` / `~/.bash_profile` 中的白名单环境变量（`ANTHROPIC_*`、`OPENAI_*`、代理配置等），解决 Git Bash 内可用但命令行报 `Not logged in` 的问题。
+- **未配置模型前置提醒**：`daylog start`、`daylog web` 启动及 Web 概览页顶部新增模型就绪检查，未检测到可用 Agent 且未配置本地/远程模型时第一时间提醒并引导一键前往「AI 与模型」配置。
+- **批量整理系统性失败熔断**：Web「立即整理队列」与 CLI `daylog analyze --all` 新增前置校验与熔断机制，遇到 Agent 登录失效、无可用模型、鉴权失败或额度用尽等系统性错误时立即中止剩余批次，不再无意义循环重试与刷屏报错。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。

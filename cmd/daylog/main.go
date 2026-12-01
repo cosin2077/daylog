@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.18.2"
+var version = "0.18.3"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -628,7 +628,13 @@ func executeCommand(args []string) error {
 				return result(*asJSON, map[string]any{"state": "no_pending_batches", "total": 0}, "没有待整理的记录。")
 			}
 			key := apiKey(c)
+			if *agent == "" {
+				if ready, reason := journal.ProviderReadiness(c, key); !ready {
+					return errors.New(reason + "；请先运行 daylog web 或 daylog config 配置模型后再整理")
+				}
+			}
 			succeeded, failed, skipped := 0, 0, 0
+			circuitBroken := false
 			var errs []string
 			for i, b := range pending {
 				if ctx.Err() != nil {
@@ -659,16 +665,27 @@ func executeCommand(args []string) error {
 					if !*asJSON {
 						fmt.Printf("  %s [%d/%d] %s 失败：%s\n", cRed(os.Stdout, "✕"), i+1, len(pending), span, reason)
 					}
+					if journal.IsSystemicFailure(aErr) {
+						circuitBroken = true
+						if !*asJSON {
+							fmt.Fprintf(os.Stderr, "  %s 检测到模型/Agent 异常，已自动中止剩余 %d 段以避免无效重试；请检查登录状态或运行 daylog web 切换模型。\n", cAmber(os.Stderr, "!"), len(pending)-i-1)
+						}
+						break
+					}
 				}
 			}
 			msg := fmt.Sprintf("批量整理完成：共 %d 段，成功 %d 段", len(pending), succeeded)
-			if failed > 0 {
-				msg += fmt.Sprintf("，失败 %d 段", failed)
+			if circuitBroken {
+				msg = fmt.Sprintf("已自动中止批量整理（成功 %d 段，失败 %d 段，未继续重试剩余 %d 段）", succeeded, failed, max(0, len(pending)-succeeded-failed-skipped))
+			} else {
+				if failed > 0 {
+					msg += fmt.Sprintf("，失败 %d 段", failed)
+				}
+				if skipped > 0 {
+					msg += fmt.Sprintf("，跳过 %d 段", skipped)
+				}
 			}
-			if skipped > 0 {
-				msg += fmt.Sprintf("，跳过 %d 段", skipped)
-			}
-			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "succeeded": succeeded, "failed": failed, "skipped": skipped, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
+			return result(*asJSON, map[string]any{"state": "analyzed_all", "total": len(pending), "succeeded": succeeded, "failed": failed, "skipped": skipped, "circuit_broken": circuitBroken, "errors": errs}, msg+"。用 daylog today 或 daylog report 查看。")
 		}
 		if *id == "" {
 			pending, err := s.Pending(0)

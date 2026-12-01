@@ -411,6 +411,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .analyze-fill{height:100%;width:0;border-radius:999px;background:var(--solar);transition:width .3s ease,background .3s ease}
 .analyze-fill.done{background:var(--accent)}
 .analyze-err{margin-top:7px;font-size:12px;color:var(--danger);line-height:1.45}
+.warn-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:16px;background:var(--solar-soft);border:1px solid rgba(240,185,91,.45);color:var(--ink)}
+.warn-banner-title{font-size:14px;font-weight:680;color:var(--solar);margin-bottom:2px}
+.warn-banner-desc{font-size:13px;color:var(--muted);line-height:1.5}
 </style>
 </head>
 <body>
@@ -479,6 +482,14 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       <div class="sec-head">
         <h1>概览与运行状态</h1>
         <p>一眼看清你的数据去向、隐私保护强度与后台记录状态。</p>
+      </div>
+
+      <div id="provider-warn" class="warn-banner hidden" role="alert">
+        <div>
+          <div class="warn-banner-title">尚未配置可用的整理模型</div>
+          <div id="provider-warn-desc" class="warn-banner-desc"></div>
+        </div>
+        <button class="btn btn-solar btn-sm" type="button" data-jump="ai">立即配置模型 →</button>
       </div>
 
       <div id="posture-card" class="posture">
@@ -1121,6 +1132,13 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   function renderOverview(){
     const st = serverState.status;
     const pr = serverState.privacy;
+
+    const pw = $('provider-warn');
+    const missingProvider = serverState.provider_ready === false;
+    pw.classList.toggle('hidden', !missingProvider);
+    if(missingProvider){
+      $('provider-warn-desc').textContent = (serverState.provider_warning || '当前未检测到可用模型') + '。截图会先暂存本地，配置 Ollama 本地模型或自定义 API 后即可自动整理。';
+    }
 
     const pill = $('daemon-pill');
     pill.className = 'pill ' + st.state;

@@ -120,6 +120,8 @@ type webStateResponse struct {
 	Config            webConfigResponse   `json:"config"`
 	Privacy           journal.PrivacyInfo `json:"privacy"`
 	Agents            []journal.AgentInfo `json:"agents"`
+	ProviderReady     bool                `json:"provider_ready"`
+	ProviderWarning   string              `json:"provider_warning,omitempty"`
 	Status            webStatusState      `json:"status"`
 	AnalyzeJob        webAnalyzeJob       `json:"analyze_job"`
 	Notion            webNotionState      `json:"notion"`
@@ -201,6 +203,11 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 	urlStr := "http://" + ln.Addr().String()
 	fmt.Println("Daylog 本地配置控制台已启动：" + urlStr)
 	fmt.Println("仅限本机访问，按 Ctrl+C 退出。")
+	if cfg, cfgErr := journal.ReadConfig(s.Root); cfgErr == nil {
+		if ready, reason := journal.ProviderReadiness(cfg, ws.resolveAPIKey(cfg)); !ready {
+			fmt.Println("⚠ 提示：" + reason + "；请在控制台「AI 与模型」中完成配置。")
+		}
+	}
 	if !*noOpen {
 		if openErr := openReport(ctx, urlStr); openErr != nil {
 			fmt.Println("未能自动打开浏览器，请手动访问上述地址。")
@@ -469,6 +476,7 @@ func (ws *webServer) buildState() (webStateResponse, error) {
 
 	st := ws.readDaemonStatus()
 	ns := ws.readNotionState()
+	providerReady, providerWarning := journal.ProviderReadiness(cfg, ws.resolveAPIKey(cfg))
 
 	return webStateResponse{
 		Version:           version,
@@ -481,11 +489,13 @@ func (ws *webServer) buildState() (webStateResponse, error) {
 			APIKeySet:    keySet,
 			APIKeySource: keySource,
 		},
-		Privacy: journal.PrivacySummary(cfg),
-		Agents:  journal.Agents(),
-		Status:     st,
-		AnalyzeJob: ws.currentAnalyzeJob(),
-		Notion:     ns,
+		Privacy:         journal.PrivacySummary(cfg),
+		Agents:          journal.Agents(),
+		ProviderReady:   providerReady,
+		ProviderWarning: providerWarning,
+		Status:          st,
+		AnalyzeJob:      ws.currentAnalyzeJob(),
+		Notion:          ns,
 		Defaults: webDefaults{
 			BlockedApps:          journal.DefaultBlockedApps(),
 			BlockedTitleKeywords: journal.DefaultBlockedTitleKeywords(),
@@ -958,6 +968,21 @@ func (ws *webServer) handleSaveNotion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (ws *webServer) resolveAPIKey(c journal.Config) string {
+	if c.AI.APIKey != "" {
+		return c.AI.APIKey
+	}
+	if c.AI.KeyEnv != "" {
+		if v := os.Getenv(c.AI.KeyEnv); v != "" {
+			return v
+		}
+	}
+	if ws.getSecret != nil {
+		return ws.getSecret()
+	}
+	return ""
+}
+
 func (ws *webServer) currentAnalyzeJob() webAnalyzeJob {
 	ws.analyzeMu.Lock()
 	defer ws.analyzeMu.Unlock()
@@ -1013,12 +1038,13 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, "读取配置失败："+err.Error())
 			return
 		}
-		key := cfg.AI.APIKey
-		if key == "" && cfg.AI.KeyEnv != "" {
-			key = os.Getenv(cfg.AI.KeyEnv)
-		}
-		if key == "" && ws.getSecret != nil {
-			key = ws.getSecret()
+		key := ws.resolveAPIKey(cfg)
+		if ws.analyzeBatch == nil {
+			if ready, reason := journal.ProviderReadiness(cfg, key); !ready {
+				ws.analyzeMu.Unlock()
+				writeJSONError(w, http.StatusBadRequest, reason+"；请先在「AI 与模型」完成配置后再整理。")
+				return
+			}
 		}
 		jobCtx, cancel := context.WithCancel(context.Background())
 		ws.analyzeCancel = cancel
@@ -1032,6 +1058,7 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		go func(batches []journal.Batch) {
 			defer cancel()
 			stopped := false
+			circuitBroken := false
 			for _, b := range batches {
 				if jobCtx.Err() != nil {
 					stopped = true
@@ -1041,6 +1068,7 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 				ws.analyzeMu.Lock()
 				ws.analyzeJob.CurrentID = b.ID
 				ws.analyzeJob.CurrentSpan = span
+				ws.analyzeJob.Message = fmt.Sprintf("正在整理第 %d / %d 段（%s）…", ws.analyzeJob.Completed+1, len(batches), span)
 				ws.analyzeMu.Unlock()
 
 				if b.LastError != "" {
@@ -1073,8 +1101,14 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 				} else {
 					ws.analyzeJob.Failed++
 					ws.analyzeJob.LastError = analysisReason(aErr.Error())
+					if journal.IsSystemicFailure(aErr) {
+						circuitBroken = true
+					}
 				}
 				ws.analyzeMu.Unlock()
+				if circuitBroken {
+					break
+				}
 			}
 			now := time.Now()
 			ws.analyzeMu.Lock()
@@ -1083,7 +1117,9 @@ func (ws *webServer) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			ws.analyzeJob.CurrentSpan = ""
 			ws.analyzeJob.FinishedAt = &now
 			ws.analyzeCancel = nil
-			if stopped {
+			if circuitBroken {
+				ws.analyzeJob.Message = fmt.Sprintf("已自动中止：模型/Agent 异常（%s），未继续无效重试剩余 %d 段；请前往「AI 与模型」检查配置", ws.analyzeJob.LastError, max(0, ws.analyzeJob.Total-ws.analyzeJob.Completed))
+			} else if stopped {
 				ws.analyzeJob.Message = fmt.Sprintf("已停止整理：完成 %d / %d 段（成功 %d，失败 %d）", ws.analyzeJob.Completed, ws.analyzeJob.Total, ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)
 			} else if ws.analyzeJob.Failed > 0 {
 				ws.analyzeJob.Message = fmt.Sprintf("整理结束：成功 %d 段，失败 %d 段", ws.analyzeJob.Succeeded, ws.analyzeJob.Failed)

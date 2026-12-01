@@ -146,6 +146,70 @@ func notifyAnalysisFailure(reason string) error {
 	return exec.CommandContext(ctx, "/usr/bin/osascript", "-e", fmt.Sprintf(`display notification %q with title "Daylog · 整理需要关注"`, message)).Run()
 }
 
+// ProviderReadiness checks whether the current config has a usable local agent
+// or configured model endpoint before attempting batch analysis.
+func ProviderReadiness(c Config, key string) (bool, string) {
+	if c.AI.Enabled && !c.AI.FallbackAfterAgents {
+		if strings.TrimSpace(c.AI.Endpoint) == "" || strings.TrimSpace(c.AI.Model) == "" {
+			return false, "已启用自定义模型，但接口地址或模型名称为空；请前往「AI 与模型」补全配置"
+		}
+		if !IsLocalEndpoint(c.AI.Endpoint) && strings.TrimSpace(key) == "" {
+			return false, "已选择自定义远程 API，但尚未配置 API Key；请前往「AI 与模型」填写密钥或改用本地模型"
+		}
+		return true, ""
+	}
+	if c.Agent.Enabled {
+		installed := map[string]bool{}
+		for _, a := range Agents() {
+			if a.Installed && a.Supported {
+				installed[a.Name] = true
+			}
+		}
+		order := c.Agent.Order
+		if len(order) == 0 {
+			order = []string{"claude", "codex", "hermes"}
+		}
+		for _, name := range order {
+			if installed[name] {
+				return true, ""
+			}
+		}
+		if c.AI.Enabled && c.AI.FallbackAfterAgents && (IsLocalEndpoint(c.AI.Endpoint) || strings.TrimSpace(key) != "") {
+			return true, ""
+		}
+		return false, "未检测到已安装的可用本机 Agent（Claude / Codex / Hermes），且未配置 Ollama 本地模型或自定义 API"
+	}
+	return false, "自动整理已关闭（未启用本机 Agent 或视觉模型）"
+}
+
+// IsSystemicFailure reports errors caused by provider configuration, missing
+// credentials, or broken agent login that will fail identically on every batch.
+func IsSystemicFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, token := range []string{
+		"no_compatible",
+		"cli_exit",
+		"agent_error",
+		"agent_failed",
+		"api key",
+		"api_key",
+		"unauthorized",
+		"forbidden",
+		"http_error:401",
+		"http_error:403",
+		"is disabled",
+		"daily analysis budget",
+	} {
+		if strings.Contains(msg, token) {
+			return true
+		}
+	}
+	return false
+}
+
 // Safe, stable descriptions for exported reports; raw transport text stays in
 // private diagnostics rather than being embedded into the HTML.
 func FailureReason(reason string) string {

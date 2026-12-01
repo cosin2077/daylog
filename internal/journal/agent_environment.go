@@ -17,21 +17,27 @@ import (
 // only when analyzing, then retain relevant provider variables in memory.
 // Neither screenshot text nor CLI arguments are interpolated into this shell.
 func loginAgentEnvironment(ctx context.Context, agent string, base []string) []string {
-	if platform.IsWindows {
-		return base
-	}
 	shell := "/bin/zsh"
-	for _, entry := range base {
-		if value, ok := strings.CutPrefix(entry, "SHELL="); ok && filepath.IsAbs(value) {
-			name := filepath.Base(value)
-			if name == "zsh" || name == "bash" {
-				shell = value
+	envCmd := "printf '\\000DAYLOG_ENV_BEGIN\\000'; /usr/bin/env -0"
+	if platform.IsWindows {
+		shell = findWindowsGitBash()
+		if shell == "" {
+			return base
+		}
+		envCmd = "printf '\\000DAYLOG_ENV_BEGIN\\000'; env -0"
+	} else {
+		for _, entry := range base {
+			if value, ok := strings.CutPrefix(entry, "SHELL="); ok && filepath.IsAbs(value) {
+				name := filepath.Base(value)
+				if name == "zsh" || name == "bash" {
+					shell = value
+				}
 			}
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, "-ilc", "printf '\\000DAYLOG_ENV_BEGIN\\000'; /usr/bin/env -0")
+	cmd := exec.CommandContext(ctx, shell, "-ilc", envCmd)
 	cmd.Env = base
 	cmd.Dir, _ = os.UserHomeDir()
 	cmd.Stdin = nil
@@ -47,46 +53,97 @@ func loginAgentEnvironment(ctx context.Context, agent string, base []string) []s
 	if index < 0 {
 		return base
 	}
+	return mergeLoginEnv(agent, base, out.Bytes()[index+len(marker):])
+}
+
+func mergeLoginEnv(agent string, base []string, payload []byte) []string {
 	env := append([]string(nil), base...)
+	normKey := func(k string) string {
+		if platform.IsWindows {
+			return strings.ToUpper(k)
+		}
+		return k
+	}
 	indices := make(map[string]int, len(env))
 	for i, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
-		indices[name] = i
+		indices[normKey(name)] = i
 	}
-	for _, entry := range strings.Split(string(out.Bytes()[index+len(marker):]), "\x00") {
+	for _, entry := range strings.Split(string(payload), "\x00") {
 		name, value, ok := strings.Cut(entry, "=")
 		if !ok || value == "" || !agentEnvironmentVariable(agent, name) {
 			continue
 		}
-		if i, exists := indices[name]; exists {
+		nk := normKey(name)
+		if i, exists := indices[nk]; exists {
 			_, current, _ := strings.Cut(env[i], "=")
 			if current == "" {
 				env[i] = entry
 			}
 			continue // Explicit caller configuration takes precedence.
 		}
-		indices[name] = len(env)
+		indices[nk] = len(env)
 		env = append(env, entry)
 	}
 	if agent == "codex" {
 		names := codexCredentialNames(env)
-		for _, entry := range strings.Split(string(out.Bytes()[index+len(marker):]), "\x00") {
+		for _, entry := range strings.Split(string(payload), "\x00") {
 			name, value, ok := strings.Cut(entry, "=")
 			if !ok || value == "" || !names[name] {
 				continue
 			}
-			if i, exists := indices[name]; exists {
+			nk := normKey(name)
+			if i, exists := indices[nk]; exists {
 				_, current, _ := strings.Cut(env[i], "=")
 				if current == "" {
 					env[i] = entry
 				}
 			} else {
-				indices[name] = len(env)
+				indices[nk] = len(env)
 				env = append(env, entry)
 			}
 		}
 	}
 	return env
+}
+
+// findWindowsGitBash locates Git for Windows bash.exe (avoiding System32 WSL bash)
+// so Windows users who export ANTHROPIC_* / OPENAI_* / proxies in ~/.bashrc work
+// seamlessly when Daylog runs from CMD, Task Scheduler, or daylog web.
+func findWindowsGitBash() string {
+	var candidates []string
+	for _, root := range []string{
+		os.Getenv("ProgramFiles"),
+		os.Getenv("ProgramW6432"),
+		os.Getenv("ProgramFiles(x86)"),
+	} {
+		if root != "" {
+			candidates = append(candidates,
+				filepath.Join(root, "Git", "bin", "bash.exe"),
+				filepath.Join(root, "Git", "usr", "bin", "bash.exe"),
+			)
+		}
+	}
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		candidates = append(candidates, filepath.Join(local, "Programs", "Git", "bin", "bash.exe"))
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, filepath.Join(home, "scoop", "apps", "git", "current", "bin", "bash.exe"))
+	}
+	if gitPath, err := exec.LookPath("git.exe"); err == nil {
+		// git.exe usually lives in <Git>/cmd/git.exe or <Git>/bin/git.exe.
+		gitRoot := filepath.Dir(filepath.Dir(gitPath))
+		candidates = append(candidates,
+			filepath.Join(gitRoot, "bin", "bash.exe"),
+			filepath.Join(gitRoot, "usr", "bin", "bash.exe"),
+		)
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return ""
 }
 
 var providerEnvKey = regexp.MustCompile(`^\s*env_key\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*(?:#.*)?$`)
