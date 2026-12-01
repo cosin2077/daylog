@@ -252,6 +252,8 @@ func (ws *webServer) routes() http.Handler {
 	mux.HandleFunc("/api/theme", ws.withCSRF(ws.handleTheme))
 	mux.HandleFunc("/api/daemon", ws.withCSRF(ws.handleDaemon))
 	mux.HandleFunc("/api/analyze", ws.withCSRF(ws.handleAnalyze))
+	mux.HandleFunc("/api/agent/test", ws.withCSRF(ws.handleTestAgent))
+	mux.HandleFunc("/api/usage/reset", ws.withCSRF(ws.handleResetUsage))
 	mux.HandleFunc("/api/forget", ws.withCSRF(ws.handleForget))
 	mux.HandleFunc("/api/notion", ws.withCSRF(ws.handleSaveNotion))
 	mux.HandleFunc("/api/notion/check", ws.withCSRF(ws.handleCheckNotion))
@@ -738,6 +740,43 @@ func (ws *webServer) handleDaemon(w http.ResponseWriter, r *http.Request) {
 		"message": msg,
 		"state":   state,
 	})
+}
+
+func (ws *webServer) handleResetUsage(w http.ResponseWriter, r *http.Request) {
+	path := filepath.Join(ws.store.Root, "usage", time.Now().Format("2006-01-02")+".json")
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		writeJSONError(w, http.StatusInternalServerError, "重置今日预算计数失败："+err.Error())
+		return
+	}
+	ws.analyzeMu.Lock()
+	ws.analyzeJob.LastError = ""
+	ws.analyzeJob.Message = ""
+	ws.analyzeJob.Total = 0
+	ws.analyzeMu.Unlock()
+	state, _ := ws.buildState()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "已重置今日调用次数计数，可立即重新整理队列", "state": state})
+}
+
+func (ws *webServer) handleTestAgent(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Agent string `json:"agent"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
+		return
+	}
+	name := strings.TrimSpace(strings.ToLower(req.Agent))
+	if name != "claude" && name != "codex" && name != "hermes" {
+		writeJSONError(w, http.StatusBadRequest, "仅支持测试 claude、codex 或 hermes")
+		return
+	}
+	cfg, err := journal.ReadConfig(ws.store.Root)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	res := journal.TestAgent(r.Context(), name, cfg.Agent.InheritLoginEnv)
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (ws *webServer) handleForget(w http.ResponseWriter, r *http.Request) {

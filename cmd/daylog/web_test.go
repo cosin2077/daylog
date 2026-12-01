@@ -241,4 +241,20 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unexpected analyze stop response: %d %s", rec.Code, rec.Body.String())
 	}
+
+	// 14. POST /api/usage/reset and POST /api/agent/test validate inputs cleanly.
+	req = httptest.NewRequest(http.MethodPost, "/api/usage/reset", strings.NewReader(`{}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected usage reset response: %d %s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/agent/test", strings.NewReader(`{"agent":"unknown"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid agent test, got %d", rec.Code)
+	}
 }

@@ -407,10 +407,15 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .check-item-detail{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5;word-break:break-word}
 .analyze-box{margin-top:14px;padding:12px 14px;border-radius:11px;border:1px solid var(--line-strong);background:var(--bg)}
 .analyze-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--ink)}
+.analyze-head .mono{white-space:nowrap;flex:none}
 .analyze-track{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:9px}
 .analyze-fill{height:100%;width:0;border-radius:999px;background:var(--solar);transition:width .3s ease,background .3s ease}
 .analyze-fill.done{background:var(--accent)}
 .analyze-err{margin-top:7px;font-size:12px;color:var(--danger);line-height:1.45}
+.agent-row-wrap{display:flex;flex-direction:column;gap:6px}
+.agent-test-msg{font-size:12px;line-height:1.45;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);word-break:break-word}
+.agent-test-msg.ok{color:var(--accent);border-color:rgba(56,189,148,.35)}
+.agent-test-msg.err{color:var(--danger);border-color:rgba(248,113,113,.35)}
 .warn-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:16px;background:var(--solar-soft);border:1px solid rgba(240,185,91,.45);color:var(--ink)}
 .warn-banner-title{font-size:14px;font-weight:680;color:var(--solar);margin-bottom:2px}
 .warn-banner-desc{font-size:13px;color:var(--muted);line-height:1.5}
@@ -551,6 +556,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           </div>
           <div class="analyze-track"><div id="analyze-fill" class="analyze-fill"></div></div>
           <div id="analyze-err" class="analyze-err hidden"></div>
+          <div id="analyze-reset-wrap" class="action-row hidden" style="margin-top:8px">
+            <button id="act-reset-usage" class="btn btn-sm" type="button">重置今日调用计数并重试</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1019,6 +1027,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   let aiMode = 'agent';
   let keyAction = 'keep';
   let modeModels = { ollama: 'qwen2.5vl:7b', lmstudio: '', api: '' };
+  let agentTestResults = {};
   let notionDraft = { page: '', database: '', device: '', timezone: '', sync_times: [] };
   let notionDirty = false;
   let dirty = false;
@@ -1205,6 +1214,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       const hasErr = !!(aj.last_error);
       $('analyze-err').classList.toggle('hidden', !hasErr);
       $('analyze-err').textContent = hasErr ? ('最近失败原因：' + aj.last_error) : '';
+      const isBudgetErr = !aj.running && ((aj.last_error || '').includes('预算') || (aj.message || '').includes('预算'));
+      $('analyze-reset-wrap').classList.toggle('hidden', !isBudgetErr);
     }
     syncAnalyzePoll(!!aj.running);
   }
@@ -1224,6 +1235,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     const list = $('agent-list');
     list.innerHTML = '';
     order.forEach((name, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'agent-row-wrap';
       const row = document.createElement('div');
       row.className = 'agent-row';
       const installed = !!installedMap[name];
@@ -1234,6 +1247,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           <span class="agent-status ${installed ? 'ok' : 'no'}">${installed ? '已安装' : '未检测到'}</span>
         </div>
         <div class="agent-actions">
+          ${installed ? `<button class="btn btn-sm" type="button" data-test-agent="${name}">测试</button>` : ''}
           <button class="btn btn-sm btn-ghost" type="button" data-move="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
           <button class="btn btn-sm btn-ghost" type="button" data-move="1" ${idx === order.length - 1 ? 'disabled' : ''}>↓</button>
         </div>
@@ -1250,7 +1264,35 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           renderAI();
         });
       });
-      list.appendChild(row);
+      wrap.appendChild(row);
+      const prevRes = agentTestResults[name];
+      const msgBox = document.createElement('div');
+      msgBox.className = 'agent-test-msg hidden';
+      if(prevRes){
+        msgBox.classList.remove('hidden');
+        msgBox.classList.add(prevRes.ok ? 'ok' : 'err');
+        msgBox.textContent = (prevRes.ok ? '✓ 可用' : '✕ 不可用') + '（' + ((prevRes.elapsed_ms || 0) / 1000).toFixed(1) + 's）：' + (prevRes.detail || '');
+      }
+      wrap.appendChild(msgBox);
+      const testBtn = row.querySelector('[data-test-agent]');
+      if(testBtn){
+        testBtn.addEventListener('click', async () => {
+          testBtn.disabled = true;
+          testBtn.textContent = '测试中…';
+          try{
+            const res = await apiPost('/api/agent/test', { agent: name });
+            agentTestResults[name] = res;
+            renderAI();
+            toast(name + (res.ok ? ' 测试通过' : (' 测试失败：' + res.detail)), res.ok ? 'ok' : 'err');
+          }catch(err){
+            toast('测试 ' + name + ' 失败：' + err.message, 'err');
+          }finally{
+            testBtn.disabled = false;
+            if(testBtn.textContent === '测试中…') testBtn.textContent = '测试';
+          }
+        });
+      }
+      list.appendChild(wrap);
     });
 
     const eff = draft.agent.effort === '' ? 'inherit' : (draft.agent.effort || 'low');
@@ -1822,6 +1864,13 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     }catch(err){ toast(err.message, 'err'); }
   }
   $('act-forget-15').addEventListener('click', () => runForget(15));
+  $('act-reset-usage').addEventListener('click', async () => {
+    try{
+      const res = await apiPost('/api/usage/reset', {});
+      applyServerState(res.state, false, false);
+      toast(res.message || '已重置今日调用计数', 'ok');
+    }catch(err){ toast(err.message, 'err'); }
+  });
   document.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => runForget(Number(b.dataset.forget))));
 
   function applyServerState(st, resetDraft, resetNotion){

@@ -46,6 +46,138 @@ func Agents() []AgentInfo {
 	return out
 }
 
+// AgentTestResult reports a live connectivity and auth probe for one local agent.
+type AgentTestResult struct {
+	OK               bool     `json:"ok"`
+	Agent            string   `json:"agent"`
+	Path             string   `json:"path,omitempty"`
+	ElapsedMS        int64    `json:"elapsed_ms"`
+	InheritedEnvKeys []string `json:"inherited_env_keys,omitempty"`
+	Detail           string   `json:"detail"`
+}
+
+// TestAgent runs a fast, real headless probe against a single local agent using
+// the exact same login-environment inheritance and command wrapper used during
+// batch analysis, returning a sanitized status and error excerpt.
+func TestAgent(ctx context.Context, name string, inheritLoginEnv bool) AgentTestResult {
+	res := AgentTestResult{Agent: name}
+	path, err := agentPath(name)
+	if err != nil {
+		res.Detail = "未检测到已安装的 " + name + " 命令"
+		return res
+	}
+	res.Path = path
+	if name != "claude" && name != "codex" && name != "hermes" {
+		res.Detail = name + " 目前暂无图片识别适配，仅支持检测"
+		return res
+	}
+
+	probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	dir, err := os.MkdirTemp("", "daylog-agent-test-*")
+	if err != nil {
+		res.Detail = "创建临时测试目录失败：" + err.Error()
+		return res
+	}
+	defer os.RemoveAll(dir)
+
+	var args []string
+	var input []byte
+	switch name {
+	case "claude":
+		args = []string{"--print", "--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`, "--disable-slash-commands", "--no-session-persistence", "--settings", `{"disableAllHooks":true}`, "--max-turns", "1", "Reply with OK"}
+	case "codex":
+		args = []string{"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-"}
+		input = []byte("Reply with OK")
+	case "hermes":
+		args = []string{"chat", "--query-file", "-", "--oneshot", "--quiet", "--toolsets", "none", "--max-turns", "1", "--ignore-rules", "--source", "tool"}
+		input = []byte("Reply with OK")
+	}
+	cmd, cmdErr := imageAgentCommand(probeCtx, name, path, args)
+	if cmdErr != nil {
+		res.Detail = "构建启动命令失败：" + cmdErr.Error()
+		return res
+	}
+	cmd.Dir = dir
+	home, _ := os.UserHomeDir()
+	baseEnv := os.Environ()
+	env := baseEnv
+	if inheritLoginEnv {
+		env = loginAgentEnvironment(probeCtx, name, baseEnv)
+		baseKeys := map[string]string{}
+		for _, kv := range baseEnv {
+			if k, v, ok := strings.Cut(kv, "="); ok {
+				baseKeys[strings.ToUpper(k)] = v
+			}
+		}
+		for _, kv := range env {
+			if k, v, ok := strings.Cut(kv, "="); ok && v != "" && agentEnvironmentVariable(name, k) {
+				if baseKeys[strings.ToUpper(k)] == "" {
+					res.InheritedEnvKeys = append(res.InheritedEnvKeys, k)
+				}
+			}
+		}
+	}
+	extraPath := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".bun", "bin")}
+	if platform.IsWindows {
+		extraPath = append(extraPath, filepath.Join(os.Getenv("APPDATA"), "npm"), filepath.Join(home, "scoop", "shims"))
+	} else {
+		extraPath = append(extraPath, "/opt/homebrew/bin", "/usr/local/bin")
+	}
+	cmd.Env = append(env, "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+strings.Join(extraPath, string(os.PathListSeparator)))
+	if len(input) > 0 {
+		cmd.Stdin = bytes.NewReader(input)
+	}
+	cmd.WaitDelay = 2 * time.Second
+	stdout := &cappedBuffer{max: 64 << 10}
+	stderr := &tailBuffer{max: 8 << 10}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	started := time.Now()
+	callErr := platform.RunProcess(cmd)
+	res.ElapsedMS = time.Since(started).Milliseconds()
+
+	outText := strings.TrimSpace(string(stdout.Bytes()))
+	errText := strings.TrimSpace(stderr.String())
+	excerpt := firstMeaningfulLine(errText)
+	if excerpt == "" {
+		excerpt = firstMeaningfulLine(outText)
+	}
+	if runes := []rune(excerpt); len(runes) > 180 {
+		excerpt = string(runes[:180]) + "…"
+	}
+	if callErr != nil {
+		if probeCtx.Err() == context.DeadlineExceeded {
+			res.Detail = "调用超时（30s），请检查网络或代理设置"
+			return res
+		}
+		if excerpt != "" {
+			res.Detail = "执行失败：" + excerpt
+		} else {
+			res.Detail = "执行失败：" + callErr.Error()
+		}
+		return res
+	}
+	res.OK = true
+	res.Detail = "响应正常"
+	if len(res.InheritedEnvKeys) > 0 {
+		res.Detail += " · 已继承环境变量：" + strings.Join(res.InheritedEnvKeys, ", ")
+	}
+	return res
+}
+
+func firstMeaningfulLine(raw string) string {
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
 func agentPath(name string) (string, error) {
 	if override, ok := os.LookupEnv("DAYLOG_AGENT_SEARCH_PATH"); ok {
 		for _, dir := range filepath.SplitList(override) {

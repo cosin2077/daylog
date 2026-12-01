@@ -18,13 +18,28 @@ import (
 // Neither screenshot text nor CLI arguments are interpolated into this shell.
 func loginAgentEnvironment(ctx context.Context, agent string, base []string) []string {
 	shell := "/bin/zsh"
-	envCmd := "printf '\\000DAYLOG_ENV_BEGIN\\000'; /usr/bin/env -0"
+	shellArgs := []string{"-ilc", "printf '\\000DAYLOG_ENV_BEGIN\\000'; /usr/bin/env -0"}
+	cmdEnv := base
 	if platform.IsWindows {
 		shell = findWindowsGitBash()
 		if shell == "" {
 			return base
 		}
-		envCmd = "printf '\\000DAYLOG_ENV_BEGIN\\000'; env -0"
+		// Non-interactive login shell on Git Bash avoids TTY hangs; explicitly
+		// source .profile / .bash_profile / .bashrc with HOME set to UserHomeDir.
+		shellArgs = []string{"-lc", `for f in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc"; do [ -f "$f" ] && . "$f" >/dev/null 2>&1; done; printf '\000DAYLOG_ENV_BEGIN\000'; env -0`}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			hasHome := false
+			for _, kv := range base {
+				if k, v, ok := strings.Cut(kv, "="); ok && strings.EqualFold(k, "HOME") && v != "" {
+					hasHome = true
+					break
+				}
+			}
+			if !hasHome {
+				cmdEnv = append(append([]string(nil), base...), "HOME="+filepath.ToSlash(home))
+			}
+		}
 	} else {
 		for _, entry := range base {
 			if value, ok := strings.CutPrefix(entry, "SHELL="); ok && filepath.IsAbs(value) {
@@ -35,10 +50,10 @@ func loginAgentEnvironment(ctx context.Context, agent string, base []string) []s
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, "-ilc", envCmd)
-	cmd.Env = base
+	cmd := exec.CommandContext(ctx, shell, shellArgs...)
+	cmd.Env = cmdEnv
 	cmd.Dir, _ = os.UserHomeDir()
 	cmd.Stdin = nil
 	cmd.Stderr = io.Discard

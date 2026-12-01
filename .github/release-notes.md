@@ -1,7 +1,7 @@
-Daylog 0.18.3 新增了 Windows Git Bash 环境变量自动继承，以及模型前置检查与批量整理失败熔断机制。
+Daylog 0.18.4 修复了 Windows Git Bash 环境变量加载问题，并在 Web 控制台新增了 Agent 逐项连通性测试与一键重置今日预算计数功能。
 
-- **Windows Git Bash 环境变量自动继承**：在 Windows 上运行 `daylog`（含 CMD、任务计划程序后台与 `daylog web`）调用 Claude / Codex / Hermes 时，自动定位 Git for Windows 的 `bash.exe` 并无弹窗读取 `~/.bashrc` / `~/.bash_profile` 中的白名单环境变量（`ANTHROPIC_*`、`OPENAI_*`、代理配置等），解决 Git Bash 内可用但命令行报 `Not logged in` 的问题。
-- **未配置模型前置提醒**：`daylog start`、`daylog web` 启动及 Web 概览页顶部新增模型就绪检查，未检测到可用 Agent 且未配置本地/远程模型时第一时间提醒并引导一键前往「AI 与模型」配置。
-- **批量整理系统性失败熔断**：Web「立即整理队列」与 CLI `daylog analyze --all` 新增前置校验与熔断机制，遇到 Agent 登录失效、无可用模型、鉴权失败或额度用尽等系统性错误时立即中止剩余批次，不再无意义循环重试与刷屏报错。
+- **修复 Windows Git Bash `.bashrc` / `HOME` 环境变量继承**：改用非交互 `-lc` 模式，自动补齐 `HOME` 并显式加载 `$HOME/.profile`、`$HOME/.bash_profile` 与 `$HOME/.bashrc`，稳定提取 `ANTHROPIC_*`、`OPENAI_*` 与代理变量，解决 CMD / 后台任务下 `claude` 报 `Not logged in` 的问题。
+- **Web 端 Agent 一键「测试」按钮**：在「AI 与模型」的 `claude`、`codex`、`hermes` 列表项新增「测试」按钮，复用真实整理相同的环境变量继承逻辑进行实测，直接展示耗时、已继承环境变量名或真实报错原因。
+- **一键重置今日调用计数 & 进度条排版修复**：遇到每日预算上限提示时可直接点击「重置今日调用计数并重试」；修复 `1 / 49` 计数折行问题。
 
 运行 daylog update 升级；后台会恢复并确认新进程就绪。
