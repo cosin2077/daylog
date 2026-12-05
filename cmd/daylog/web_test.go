@@ -56,20 +56,27 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 
 	var savedKeychain string
 	ws := &webServer{
-		store:      s,
-		token:      "test-csrf-token-1234",
-		listenPort: "17420",
-		setSecret:  func(k string) error { savedKeychain = k; return nil },
-		getSecret:  func() string { return savedKeychain },
+		store:     s,
+		token:     "test-csrf-token-1234",
+		setSecret: func(k string) error { savedKeychain = k; return nil },
+		getSecret: func() string { return savedKeychain },
 	}
 	h := ws.routes()
 
 	// 0. DNS rebinding / non-loopback Host header is rejected on GET endpoints.
-	for _, target := range []string{"http://evil.example:17420/", "http://evil.example:17420/api/state", "http://evil.example:17420/report", "http://127.0.0.1:9999/api/state"} {
+	for _, target := range []string{"http://evil.example:17420/", "http://evil.example:17420/api/state", "http://evil.example:17420/report"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("expected 403 for disallowed host %s, got %d", target, rec.Code)
+		}
+	}
+	// Loopback port forwarding / reverse proxy Host is allowed.
+	for _, target := range []string{"http://127.0.0.1:9999/api/state", "http://localhost/api/state"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for loopback forwarded host %s, got %d", target, rec.Code)
 		}
 	}
 
@@ -123,6 +130,16 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for cross-site origin, got %d", rec.Code)
+	}
+
+	// 4b. POST from a loopback proxied Origin with valid CSRF token is allowed.
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	req.Header.Set("Origin", "http://localhost:8080")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for loopback proxied origin with valid token, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 5. POST /api/config preserves secret, locks Update.Source, and saves privacy updates.

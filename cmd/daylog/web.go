@@ -47,7 +47,6 @@ const webHelp = `Daylog — 本地可视化配置控制台
 type webServer struct {
 	store            *journal.Store
 	token            string
-	listenPort       string
 	setSecret        func(string) error
 	getSecret     func() string
 	inspectUpdate    func(context.Context, string, string) (update.Check, error)
@@ -195,13 +194,11 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, listenPort, _ := net.SplitHostPort(ln.Addr().String())
 	ws := &webServer{
-		store:      s,
-		token:      token,
-		listenPort: listenPort,
-		setSecret:  native.SetSecret,
-		getSecret:  native.Secret,
+		store:     s,
+		token:     token,
+		setSecret: native.SetSecret,
+		getSecret: native.Secret,
 	}
 	defer ws.stopAnalyzeJob()
 	srv := &http.Server{
@@ -294,17 +291,12 @@ func (ws *webServer) requireLoopbackHost(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusForbidden, "拒绝无效的 Host 请求")
 			return
 		}
-		host, port, err := net.SplitHostPort(hostHeader)
+		host, _, err := net.SplitHostPort(hostHeader)
 		if err != nil {
 			host = strings.Trim(hostHeader, "[]")
-			port = ""
 		}
 		if !isLoopbackHost(host) {
 			writeJSONError(w, http.StatusForbidden, "仅允许通过本机回环地址访问 Daylog 控制台")
-			return
-		}
-		if ws.listenPort != "" && port != ws.listenPort {
-			writeJSONError(w, http.StatusForbidden, "请求端口与控制台监听端口不匹配")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -321,10 +313,6 @@ func (ws *webServer) withCSRF(next http.HandlerFunc) http.HandlerFunc {
 			u, err := url.Parse(origin)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopbackHost(u.Hostname()) {
 				writeJSONError(w, http.StatusForbidden, "拒绝跨站来源请求")
-				return
-			}
-			if ws.listenPort != "" && u.Port() != ws.listenPort {
-				writeJSONError(w, http.StatusForbidden, "拒绝跨端口来源请求")
 				return
 			}
 		}
