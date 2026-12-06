@@ -344,13 +344,96 @@ func (s *Store) Forget(cutoff time.Time) (ForgetResult, error) {
 			}
 		}
 
-		// 7. Remove cached HTML report so forgotten screenshots/records don't linger.
+		// 7. Prune forgotten batch IDs from integration sync manifests so subsequent
+		// Notion/export syncs do not misinterpret intentional local erasure as data loss.
+		if len(forgottenBatches) > 0 {
+			pruneSyncManifests(filepath.Join(s.Root, "integrations"), forgottenBatches)
+		}
+
+		// 8. Remove cached HTML report so forgotten screenshots/records don't linger.
 		if res.DeletedFrames > 0 || res.DeletedBatches > 0 || res.TrimmedBatches > 0 || res.DeletedReports > 0 || res.TrimmedReports > 0 {
 			_ = os.Remove(filepath.Join(s.Root, "reports", "report.html"))
 		}
 		return nil
 	})
 	return res, err
+}
+
+func pruneSyncManifests(integrationsRoot string, forgotten map[string]bool) {
+	if _, err := os.Stat(integrationsRoot); err != nil {
+		return
+	}
+	_ = filepath.WalkDir(integrationsRoot, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if filepath.Base(filepath.Dir(path)) == "manifests" && strings.HasSuffix(d.Name(), ".json") {
+			var ids []string
+			if ReadJSON(path, &ids) != nil || len(ids) == 0 {
+				return nil
+			}
+			kept := make([]string, 0, len(ids))
+			changed := false
+			for _, id := range ids {
+				if forgotten[id] {
+					changed = true
+					continue
+				}
+				kept = append(kept, id)
+			}
+			if changed {
+				_ = WriteJSON(path, kept)
+			}
+			return nil
+		}
+		if d.Name() == "sync-state.json" {
+			var state map[string]any
+			if ReadJSON(path, &state) != nil {
+				return nil
+			}
+			days, ok := state["days"].(map[string]any)
+			if !ok {
+				return nil
+			}
+			changed := false
+			for dayKey, rawJob := range days {
+				job, ok := rawJob.(map[string]any)
+				if !ok {
+					continue
+				}
+				rawBatches, ok := job["source_batches"].([]any)
+				if !ok {
+					continue
+				}
+				kept := make([]any, 0, len(rawBatches))
+				jobChanged := false
+				for _, item := range rawBatches {
+					if id, ok := item.(string); ok && forgotten[id] {
+						jobChanged = true
+						continue
+					}
+					kept = append(kept, item)
+				}
+				if jobChanged {
+					job["source_batches"] = kept
+					if job["block_reason"] == "source_incomplete" {
+						delete(job, "blocked")
+						delete(job, "block_reason")
+						delete(job, "last_error")
+					}
+					days[dayKey] = job
+					changed = true
+				}
+			}
+			if changed {
+				_ = WriteJSON(path, state)
+			}
+		}
+		return nil
+	})
 }
 
 func filterJSONL(path string, keep func([]byte) bool) (int, error) {

@@ -431,7 +431,7 @@ func runAgent(ctx context.Context, name, path, dir string, b Batch, images []str
 			return trace, err
 		}
 		agyPrompt := prompt + "\n请先查看以下本地拼图文件：" + collage + "\n附图按行排列，每行最多两张：第 i 张对应 frames[i]。拼图只用于本批次视觉输入。只输出最终 JSON。"
-		args = []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--dangerously-skip-permissions", "--add-dir", dir}
+		args = []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--sandbox", "--dangerously-skip-permissions", "--add-dir", dir}
 		if effort != "" && effort != "inherit" {
 			args = append(args, "--effort", effort)
 		}

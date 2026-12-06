@@ -385,6 +385,7 @@ function analyzeFocus(v,th,work,c,typed){
  const sortedActs=(v.activities||[]).slice().sort((a,b)=>ms(a.start)-ms(b.start));
  const stretches=[];
  for(const a of sortedActs){
+  if(!deepCats.has(a.category))continue;
   const s=ms(a.start),e=ms(a.end),dur=a.estimated_seconds||Math.max(0,(e-s)/1000),key=a.task_id||a.title||'';
   if(!dur)continue;
   const prev=stretches.at(-1);
@@ -771,17 +772,21 @@ function commandBox(command,label){
  row.append(code,button);box.append(row,feedback);return box
 }
 function renderSnapshotStatus(v){
- $('snapshot-time').textContent='离线快照 · '+dayKey(data.generated_at)+' '+clock(data.generated_at)+' · '+(data.timezone||'报告本地时间');
+ const modeLabel=data.live?'实时预览':'离线快照';
+ $('snapshot-time').textContent=modeLabel+' · '+dayKey(data.generated_at)+' '+clock(data.generated_at)+' · '+(data.timezone||'报告本地时间');
+ $('refresh-guide').hidden=!!data.live;
  const pending=v.pending_batches||0,failed=v.failed_batches||0,interrupted=v.interrupted_batches||0,details=[];
  if(failed)details.push(failed+'段失败');if(interrupted)details.push(interrupted+'段中断');
  $('preparation-text').textContent=(pending?pending+'段待整理'+(details.length?'（其中'+details.join('、')+'）':''):'')+(v.draft_frames?(pending?'；另有 ':'')+v.draft_frames+'张截图尚未成段':'');
  $('preparation-state').hidden=!pending&&!failed&&!v.draft_frames;$('show-failures').hidden=!failed;
  $('refresh-command').replaceChildren();let command='';
- if(state.period==='range'){
-  const valid=s=>typeof s==='string'&&/^[0-9T:Z.+-]+$/.test(s)&&Number.isFinite(Date.parse(s));
-  if(valid(v.start)&&valid(v.end))command='daylog report --from '+v.start+' --to '+v.end;
- }else if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v.anchor)&&['day','week','month'].includes(state.period))command='daylog report --date '+v.anchor+' --period '+state.period;
- if(command)$('refresh-command').append(commandBox(command,'复制生成命令'))
+ if(!data.live){
+  if(state.period==='range'){
+   const valid=s=>typeof s==='string'&&/^[0-9T:Z.+-]+$/.test(s)&&Number.isFinite(Date.parse(s));
+   if(valid(v.start)&&valid(v.end))command='daylog report --from '+v.start+' --to '+v.end;
+  }else if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v.anchor)&&['day','week','month'].includes(state.period))command='daylog report --date '+v.anchor+' --period '+state.period;
+  if(command)$('refresh-command').append(commandBox(command,'复制生成命令'))
+ }
 }
 function renderFailures(v){
  $('failures').replaceChildren();$('failure-section').hidden=!(v.failures||[]).length;

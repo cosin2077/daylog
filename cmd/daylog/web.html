@@ -550,6 +550,10 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         </div>
         <div class="action-row">
           <button id="act-start" class="btn btn-primary" type="button">开始记录</button>
+          <label id="act-login-wrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer;padding:0 4px">
+            <input id="act-login" type="checkbox">
+            开机自启
+          </label>
           <button id="act-analyze" class="btn btn-solar hidden" type="button">立即整理队列</button>
           <button id="act-analyze-stop" class="btn btn-danger hidden" type="button">停止整理</button>
           <button id="act-pause" class="btn" type="button">暂停 30 分钟</button>
@@ -745,8 +749,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
             <button type="button" data-kact="keep" class="active">保持当前密钥</button>
             <button type="button" data-kact="set_plain">写入 config.json</button>
             <button type="button" data-kact="set_env">改用环境变量</button>
-            <button id="kact-keychain-btn" type="button" data-kact="set_keychain">存入系统钥匙串</button>
-            <button type="button" data-kact="clear">清除明文密钥</button>
+            <button id="kact-keychain-btn" type="button" data-kact="set_keychain">存入系统凭据库</button>
+            <button type="button" data-kact="clear">清除密钥</button>
           </div>
         </div>
         <div id="key-input-wrap" class="field hidden" style="margin-top:12px">
@@ -1223,6 +1227,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     $('stat-storage').textContent = fmtBytes(st.storage_bytes);
 
     $('act-start').classList.toggle('hidden', st.running);
+    $('act-login-wrap').classList.toggle('hidden', st.running);
     $('act-pause').classList.toggle('hidden', !st.running || st.paused);
     $('act-resume').classList.toggle('hidden', !st.running || !st.paused);
     $('act-restart').classList.toggle('hidden', !st.running);
@@ -1309,8 +1314,13 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       if(info.opt_in){
         const badge = document.createElement('span');
         badge.className = 'agent-optin-badge';
-        badge.textContent = inOrder ? '需读图工具·已启用' : '需读图工具·手动启用';
-        badge.title = '此 Agent 通过文件读取工具查看本地截图，默认不加入自动顺序，可按需手动启用';
+        if(name === 'antigravity'){
+          badge.textContent = inOrder ? '沙箱自动批准·已启用' : '高权限沙箱·手动启用';
+          badge.title = '此 Agent 运行时启用 --sandbox 与自动批准工具权限以读取本地截图，默认不加入自动顺序；仅在信任屏幕内容时按需手动启用';
+        }else{
+          badge.textContent = inOrder ? '需读图工具·已启用' : '需读图工具·手动启用';
+          badge.title = '此 Agent 通过只读文件工具查看本地截图，默认不加入自动顺序，可按需手动启用';
+        }
         left.appendChild(badge);
       }
 
@@ -1952,7 +1962,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     }catch(err){ toast(err.message, 'err'); }
     finally{ daemonBusy = false; if(btn) btn.disabled = false; }
   }
-  $('act-start').addEventListener('click', e => runDaemon('start', null, e.currentTarget));
+  $('act-start').addEventListener('click', e => runDaemon('start', { login: $('act-login').checked }, e.currentTarget));
   $('act-pause').addEventListener('click', e => runDaemon('pause', { minutes: 30 }, e.currentTarget));
   $('act-resume').addEventListener('click', e => runDaemon('resume', null, e.currentTarget));
   $('act-restart').addEventListener('click', e => runDaemon('restart', null, e.currentTarget));
@@ -2115,7 +2125,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       applyServerState(st, true, true);
       checkUpdates(true);
     }catch(err){
-      $('top-pill-text').textContent = '连接失败';
+      $('daemon-pill-text').textContent = '连接失败';
       $('posture-title').textContent = '无法连接到本地 Daylog 服务';
       $('posture-desc').textContent = err.message || '请确认 daylog web 进程仍在运行';
       toast('读取配置失败：' + err.message, 'err', '重试连接', () => init());

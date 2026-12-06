@@ -26,6 +26,29 @@ Thanks for your interest in contributing to Daylog!
    GOOS=windows GOARCH=amd64 go test -c ./internal/journal -o /tmp/daylog-journal-win.test && rm -f /tmp/daylog-journal-win.test
    ```
 
+## Building & Running Locally (Without Signing Keys)
+
+Production release scripts enforce the maintainer's fixed publisher signing key. Contributors without signing keys can build and test locally using development flags:
+
+- **Quick CLI build** (any OS):
+  ```sh
+  go build -o daylog ./cmd/daylog
+  ```
+- **Local macOS app bundle** (`dist/Daylog.app`):
+  ```sh
+  DAYLOG_DEVELOPMENT_BUILD=1 sh scripts/build.sh
+  ```
+- **Local Windows zip package** (`dist/daylog-windows-amd64.zip`):
+  ```sh
+  DAYLOG_DEVELOPMENT_BUILD=1 python3 scripts/build-windows.py
+  ```
+- **Isolated local install test** (uses an isolated directory so it won't collide with a signed production install):
+  ```sh
+  DAYLOG_DEVELOPMENT_INSTALL=1 sh skills/daylog/scripts/install-runtime.sh \
+    --apps-dir /tmp/daylog-dev/Apps --bin-dir /tmp/daylog-dev/bin \
+    --data-dir /tmp/daylog-dev/data --source "$PWD/skills/daylog/assets/release.json"
+  ```
+
 ## Design Principles to Keep in Mind
 
 - **Objective Data First**: Local `~/.daylog/reports/YYYYMMDD/<batch-id>.json` and Notion daily pages must remain pure, objective activity records. Derived focus scores, 7-day baselines, and time-management suggestions belong in the HTML report presentation layer (`internal/journal/report.html`), not baked into raw JSON.

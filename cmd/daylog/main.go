@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.19.1"
+var version = "0.19.2"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -842,7 +842,7 @@ func executeCommand(args []string) error {
 			if err = native.DeleteSecret(); err != nil {
 				return err
 			}
-			return result(*asJSON, map[string]string{"state": "deleted_from_keychain"}, "已删除 Daylog 的系统钥匙串凭据。")
+			return result(*asJSON, map[string]string{"state": "deleted_from_keychain"}, "已删除 Daylog 的系统凭据。")
 		}
 		if args[1] != "set" || !*fromStdin {
 			return errors.New("请使用 daylog auth set --stdin 从标准输入传入密钥")
@@ -852,13 +852,13 @@ func executeCommand(args []string) error {
 			return err
 		}
 		value := strings.TrimSpace(string(data))
-		if value == "" || len(value) > 16384 {
-			return errors.New("API Key 长度无效")
+		if value == "" || len(value) > 16384 || strings.ContainsAny(value, "\x00\r\n") {
+			return errors.New("API Key 须为非空单行文本，且不得超过 16 KiB")
 		}
 		if err = native.SetSecret(value); err != nil {
 			return err
 		}
-		return result(*asJSON, map[string]string{"state": "stored_in_keychain"}, "API Key 已保存到 macOS 系统钥匙串。")
+		return result(*asJSON, map[string]string{"state": "stored_in_keychain"}, "API Key 已保存到系统凭据存储。")
 
 	case "service":
 		if len(args) < 2 {

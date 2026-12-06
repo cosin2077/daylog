@@ -190,6 +190,8 @@ func (r *Runner) serve(ctx context.Context, listener net.Listener, cancel contex
 					r.draft.Observations = keptObs
 					r.lastFrame = keptFrames[len(keptFrames)-1].ID
 				}
+				r.observedState = ""
+				r.observedApp = ""
 				// Release r.mu before scanning disk so status/step never stalls behind I/O.
 				r.mu.Unlock()
 				forgetRes, forgetErr := r.Store.Forget(cutoff)

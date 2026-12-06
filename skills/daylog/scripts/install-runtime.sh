@@ -129,3 +129,7 @@ if [ ! -L "$daylog_bin/daylog" ]; then ln -s "$daylog_exec" "$daylog_bin/daylog"
 daylog_cli init >/dev/null
 daylog_cli update --source "$daylog_source" --remember --check >/dev/null
 echo 'Daylog 已安装。运行 daylog start 开始记录。'
+case ":${PATH:-}:" in
+  *":$daylog_bin:"*) ;;
+  *) echo "提示：$daylog_bin 尚未加入 PATH，可先运行：export PATH=\"$daylog_bin:\$PATH\"" ;;
+esac

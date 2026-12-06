@@ -60,14 +60,19 @@ func (r *Runner) observe(o Observation) error {
 }
 
 func (r *Runner) noteState(now time.Time, state, app string) {
-	if state == r.observedState && app == r.observedApp {
+	r.mu.Lock()
+	same := state == r.observedState && app == r.observedApp
+	r.mu.Unlock()
+	if same {
 		return
 	}
 	if err := r.observe(Observation{At: now.UTC(), App: app, State: state}); err != nil {
 		r.setError("observation_write_failed")
 		return
 	}
+	r.mu.Lock()
 	r.observedState = state
 	r.observedApp = app
 	r.observedAt = now
+	r.mu.Unlock()
 }

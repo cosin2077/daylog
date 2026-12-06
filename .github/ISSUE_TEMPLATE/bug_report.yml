@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a reproducible bug or crash in Daylog
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Daylog Version & OS
+      placeholder: "e.g. v0.19.2 on macOS 15.3 (arm64) / Windows 11 x64"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: "Exact commands or UI steps..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+      placeholder: "What happened instead? Please redact any API keys or private screenshots."
+    validations:
+      required: true

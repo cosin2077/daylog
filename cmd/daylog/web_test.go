@@ -56,10 +56,11 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 
 	var savedKeychain string
 	ws := &webServer{
-		store:     s,
-		token:     "test-csrf-token-1234",
-		setSecret: func(k string) error { savedKeychain = k; return nil },
-		getSecret: func() string { return savedKeychain },
+		store:        s,
+		token:        "test-csrf-token-1234",
+		setSecret:    func(k string) error { savedKeychain = k; return nil },
+		getSecret:    func() string { return savedKeychain },
+		deleteSecret: func() error { savedKeychain = ""; return nil },
 	}
 	h := ws.routes()
 
@@ -187,6 +188,19 @@ func TestWebServerStateRedactsSecretAndEnforcesCSRF(t *testing.T) {
 	reloaded, _ = journal.ReadConfig(s.Root)
 	if reloaded.AI.APIKey != "" {
 		t.Fatalf("expected plain api_key cleared after keychain save, got %q", reloaded.AI.APIKey)
+	}
+
+	// 6b. POST /api/config clear also clears system credential store.
+	body, _ = json.Marshal(webConfigSaveRequest{Config: reloaded, APIKeyAction: "clear"})
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 clear secret, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if savedKeychain != "" {
+		t.Fatalf("expected keychain secret cleared on clear action, got %q", savedKeychain)
 	}
 
 	// 7. POST /api/forget works, validates bounds, and evicts in-memory frameCache & reportHTML.

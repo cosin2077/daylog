@@ -48,7 +48,8 @@ type webServer struct {
 	store            *journal.Store
 	token            string
 	setSecret        func(string) error
-	getSecret     func() string
+	getSecret        func() string
+	deleteSecret     func() error
 	inspectUpdate    func(context.Context, string, string) (update.Check, error)
 	applyUpdate      func(context.Context, string) (updateResult, error)
 	analyzeBatch     func(context.Context, string, journal.Config) error
@@ -195,10 +196,11 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 		return err
 	}
 	ws := &webServer{
-		store:     s,
-		token:     token,
-		setSecret: native.SetSecret,
-		getSecret: native.Secret,
+		store:        s,
+		token:        token,
+		setSecret:    native.SetSecret,
+		getSecret:    native.Secret,
+		deleteSecret: native.DeleteSecret,
 	}
 	defer ws.stopAnalyzeJob()
 	srv := &http.Server{
@@ -411,8 +413,13 @@ func (ws *webServer) handleLiveReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "生成报告失败："+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	overview.Live = true
+	retentionDays := 3
+	if cfg, cfgErr := journal.ReadConfig(ws.store.Root); cfgErr == nil && cfg.RawRetentionDays > retentionDays {
+		retentionDays = cfg.RawRetentionDays
+	}
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	_ = ws.store.AttachReportImageURLs(&overview, dayStart, dayStart.AddDate(0, 0, 1), "/api/frame/")
+	_ = ws.store.AttachReportImageURLs(&overview, dayStart.AddDate(0, 0, -retentionDays), dayStart.AddDate(0, 0, 1), "/api/frame/")
 	data, err := journal.RenderHTML(overview, "day")
 	if err != nil {
 		http.Error(w, "渲染报告失败："+err.Error(), http.StatusInternalServerError)
@@ -526,7 +533,7 @@ func (ws *webServer) buildState() (webStateResponse, error) {
 		Version:           version,
 		DataDir:           ws.store.Root,
 		OS:                runtime.GOOS,
-		KeychainSupported: runtime.GOOS == "darwin",
+		KeychainSupported: runtime.GOOS == "darwin" || runtime.GOOS == "windows",
 		Profile:           detectProfile(cfg),
 		Config: webConfigResponse{
 			Config:       sanitized,
@@ -658,6 +665,12 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		next.AI.APIKey = current.AI.APIKey
 	case "clear":
 		next.AI.APIKey = ""
+		if ws.deleteSecret != nil {
+			if err := ws.deleteSecret(); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "清除系统凭据失败："+err.Error())
+				return
+			}
+		}
 	case "set_plain":
 		key := strings.TrimSpace(req.APIKey)
 		if key == "" {
@@ -667,16 +680,20 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		next.AI.APIKey = key
 	case "set_keychain":
 		key := strings.TrimSpace(req.APIKey)
-		if key == "" || len(key) > 16384 || strings.ContainsAny(key, "\x00\r\n") {
-			writeJSONError(w, http.StatusBadRequest, "API Key 必须是非空单行文本，且不得超过 16 KiB")
+		maxLen := 16384
+		if runtime.GOOS == "windows" {
+			maxLen = 2560
+		}
+		if key == "" || len(key) > maxLen || strings.ContainsAny(key, "\x00\r\n") {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("API Key 必须是非空单行文本，且不得超过 %d 字节", maxLen))
 			return
 		}
 		if ws.setSecret == nil {
-			writeJSONError(w, http.StatusBadRequest, "当前系统不支持钥匙串存储")
+			writeJSONError(w, http.StatusBadRequest, "当前系统不支持系统凭据存储")
 			return
 		}
 		if err := ws.setSecret(key); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, "写入系统钥匙串失败："+err.Error())
+			writeJSONError(w, http.StatusInternalServerError, "写入系统凭据存储失败："+err.Error())
 			return
 		}
 		next.AI.APIKey = ""
@@ -844,10 +861,13 @@ func (ws *webServer) handleForget(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ws.invalidateAllCaches()
-	ws.invalidateAllCaches()
 	state, _ := ws.buildState()
 	msg := fmt.Sprintf("已清理最近 %d 分钟：删除截图 %d 张、待整理批次 %d 段、日记 %d 份、诊断日志 %d 条。",
 		req.Minutes, res.DeletedFrames, res.DeletedBatches, res.DeletedReports, res.ClearedLogs)
+	if res.TrimmedBatches > 0 || res.TrimmedReports > 0 {
+		msg = fmt.Sprintf("已清理最近 %d 分钟：删除截图 %d 张、待整理批次 %d 段（裁剪 %d 段）、日记 %d 份（裁剪 %d 份）、诊断日志 %d 条。",
+			req.Minutes, res.DeletedFrames, res.DeletedBatches, res.TrimmedBatches, res.DeletedReports, res.TrimmedReports, res.ClearedLogs)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"message": msg,

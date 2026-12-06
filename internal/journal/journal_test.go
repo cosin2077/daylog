@@ -376,3 +376,82 @@ func TestValidateUpdateSource(t *testing.T) {
 		}
 	}
 }
+
+func TestForgetPrunesSyncManifestsAndClearsSourceIncomplete(t *testing.T) {
+	s := &Store{Root: t.TempDir()}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	recentStart := now.Add(-5 * time.Minute)
+	batchID := recentStart.Format("20060102T150405.000000000Z")
+	oldBatchID := now.Add(-3 * time.Hour).Format("20060102T150405.000000000Z")
+
+	// Save a recent report that Forget will delete.
+	rep := Report{
+		BatchID: batchID,
+		Start:   recentStart,
+		End:     now.Add(-2 * time.Minute),
+		Cards: []Card{{
+			Start:    recentStart,
+			End:      now.Add(-2 * time.Minute),
+			Title:    "Recent task",
+			Summary:  "Recent summary",
+			Category: "写代码",
+		}},
+	}
+	repPath := filepath.Join(s.Root, "reports", batchID[:8], batchID+".json")
+	if err := os.MkdirAll(filepath.Dir(repPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteJSON(repPath, rep); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an existing Notion manifest and sync-state referencing both batches.
+	dayKey := now.Local().Format("2006-01-02")
+	notionRoot := filepath.Join(s.Root, "integrations", "notion", "default")
+	manifestPath := filepath.Join(notionRoot, "manifests", dayKey+".json")
+	if err := os.MkdirAll(filepath.Dir(manifestPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteJSON(manifestPath, []string{oldBatchID, batchID}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(notionRoot, "sync-state.json")
+	if err := WriteJSON(statePath, map[string]any{
+		"days": map[string]any{
+			dayKey: map[string]any{
+				"source_batches": []string{oldBatchID, batchID},
+				"blocked":        true,
+				"block_reason":   "source_incomplete",
+				"last_error":     "本地历史记录不完整",
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := s.Forget(now.Add(-15 * time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DeletedReports != 1 {
+		t.Fatalf("expected 1 deleted report, got %+v", res)
+	}
+	var ids []string
+	if err := ReadJSON(manifestPath, &ids); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != oldBatchID {
+		t.Fatalf("expected manifest pruned to [%s], got %v", oldBatchID, ids)
+	}
+	var state map[string]any
+	if err := ReadJSON(statePath, &state); err != nil {
+		t.Fatal(err)
+	}
+	job := state["days"].(map[string]any)[dayKey].(map[string]any)
+	if _, blocked := job["blocked"]; blocked {
+		t.Fatalf("expected source_incomplete block cleared, got %+v", job)
+	}
+}

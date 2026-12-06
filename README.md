@@ -12,7 +12,7 @@
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?style=flat-square&logo=windows&logoColor=white)](skills/daylog/references/windows.md)
 [![Releases](https://img.shields.io/github/v/release/cosin2077/daylog?style=flat-square&color=47745d)](https://github.com/cosin2077/daylog/releases)
 
-[快速安装](#快速安装) · [复盘报告](#复盘报告与科学时间管理) · [可视化控制台](#可视化配置控制台) · [隐私与数据](#隐私与开放数据) · [Notion 同步](#notion-多设备同步)
+[English](README.en.md) · [快速安装](#快速安装) · [复盘报告](#复盘报告与科学时间管理) · [可视化控制台](#可视化配置控制台) · [隐私与数据](#隐私与开放数据) · [Notion 同步](#notion-多设备同步)
 
 </div>
 
