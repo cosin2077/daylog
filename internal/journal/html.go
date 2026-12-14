@@ -2,16 +2,50 @@ package journal
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"html/template"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 )
 
 //go:embed report.html
 var reportTemplate string
+
+//go:embed assets/personas/*.jpg
+var personaArtFS embed.FS
+
+var (
+	personaArtOnce sync.Once
+	personaArtJSON template.JS
+)
+
+func loadPersonaArtJSON() template.JS {
+	personaArtOnce.Do(func() {
+		art := map[string]string{}
+		entries, err := personaArtFS.ReadDir("assets/personas")
+		if err == nil {
+			for _, e := range entries {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".jpg") {
+					continue
+				}
+				raw, readErr := personaArtFS.ReadFile("assets/personas/" + e.Name())
+				if readErr != nil {
+					continue
+				}
+				key := strings.TrimSuffix(e.Name(), ".jpg")
+				art[key] = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(raw)
+			}
+		}
+		b, _ := json.Marshal(art)
+		personaArtJSON = template.JS(b)
+	})
+	return personaArtJSON
+}
 
 func RenderHTML(overview Overview, initial string) ([]byte, error) {
 	if initial != "day" && initial != "week" && initial != "month" && initial != "range" {
@@ -60,9 +94,10 @@ func RenderHTML(overview Overview, initial string) ([]byte, error) {
 	// encoding/json escapes HTML delimiters and U+2028/U+2029. The browser
 	// parses this data as JSON and inserts report text only via textContent.
 	err = t.Execute(&out, struct {
-		Data    template.JS
-		Initial string
-	}{template.JS(data), initial})
+		Data       template.JS
+		PersonaArt template.JS
+		Initial    string
+	}{template.JS(data), loadPersonaArtJSON(), initial})
 	return out.Bytes(), err
 }
 

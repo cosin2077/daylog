@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.19.3"
+var version = "0.20.0"
 
 const help = `Daylog — 自动记录今天做了什么
 

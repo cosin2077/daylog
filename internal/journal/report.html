@@ -120,6 +120,23 @@ main>section{margin-top:26px}.heading{margin-bottom:12px;flex-wrap:wrap;align-it
 .focus-pill .fs{font-size:11.5px;color:var(--subtle);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .focus-pill.good .fv{color:var(--accent)}
 .focus-pill.warn .fv{color:var(--warn)}
+/* persona sticker badge in hero */
+.persona-bar{display:flex;align-items:center;gap:14px;padding:10px 14px 10px 10px;border-radius:16px;background:color-mix(in srgb,var(--accent-soft) 55%,var(--paper));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));margin-bottom:10px}
+.persona-avatar-wrap{position:relative;flex:none;width:58px;height:58px;border-radius:50%;padding:2px;background:linear-gradient(135deg,var(--accent),var(--warn));box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.persona-avatar{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#f7f3e8}
+.persona-meta{min-width:0;flex:1}
+.persona-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.persona-name{font-size:16px;font-weight:750;color:var(--ink);letter-spacing:-.01em}
+.persona-stamp{font:600 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;color:var(--accent);padding:3px 7px;border-radius:999px;background:var(--accent-soft);text-transform:uppercase}
+.persona-quote{margin:3px 0 0;font-size:13px;color:var(--muted);line-height:1.45}
+.persona-share{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:650;white-space:nowrap;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 28%,transparent);transition:transform .12s,opacity .15s}
+.persona-share:hover{opacity:.92;transform:translateY(-1px)}
+.persona-share .ic{width:14px;height:14px}
+.share-style-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.share-style-btn{height:36px;border-radius:8px;font-size:13px;font-weight:600;color:var(--muted);transition:background var(--dur),color var(--dur),box-shadow var(--dur)}
+.share-style-btn:hover{color:var(--ink)}
+.share-style-btn[aria-pressed=true]{background:var(--paper-solid);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+@media(max-width:640px){.persona-bar{flex-wrap:wrap;padding:10px 12px}.persona-share{width:100%;justify-content:center}}
 .advice-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--radius);padding:16px 20px}.advice-card .badge{font-size:12px;font-weight:700;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:3px 12px;white-space:nowrap}.advice-body{min-width:0}.advice{margin:0;color:var(--ink);font-size:15px;font-weight:600;line-height:1.65}.coach-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:7px}.coach-list li{position:relative;padding-left:16px;font-size:13.5px;line-height:1.6;color:var(--muted)}.coach-list li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .toast.warn .ic{color:var(--watch)}
 /* sources */
@@ -171,7 +188,7 @@ button{min-height:40px}.tabs button{height:38px}.icon-btn,.detail-button{width:4
 <p id="sample" class="sample" hidden>演示数据，用于展示报告；不是用户真实记录。</p>
 <div class="date-row" id="top"><div class="date-controls"><button id="date-prev" class="icon-btn" type="button" aria-label="上一天"><i data-icon="left"></i></button><button id="date-select" class="date-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><i data-icon="cal"></i><span id="date-label"></span><i data-icon="down" class="caret"></i></button><button id="date-next" class="icon-btn" type="button" aria-label="下一天"><i data-icon="right"></i></button></div><span id="observed-window"></span></div>
 <div class="report-status" aria-label="报告状态"><p id="snapshot-time"></p><p id="preparation-state" hidden><span id="preparation-text"></span><button id="show-failures" class="link-button" hidden>查看原因与重试命令</button></p><div class="disc refresh-guide" id="refresh-guide"><button type="button" class="disc-btn">重新生成以更新报告</button><div class="disc-body"><div class="disc-inner"><p>这是离线快照，刷新浏览器不会重新整理记录。请在终端运行下方命令重新生成报告，再打开生成的文件。</p><p>重新生成仅汇总已有结果；待整理记录可用 <code>daylog pending</code> 查看。若使用自定义数据目录，请沿用原命令的 <code>--data</code> 参数。</p><div id="refresh-command"></div></div></div></div></div>
-<div class="solar-hero" id="solar-hero"><div class="dial-wrap" id="solar-dial-wrap"><svg class="dial-svg" id="solar-dial" viewBox="0 0 248 248" role="img" aria-label="24小时日晷专注表盘"></svg><div class="dial-center"><div class="dial-eye" id="dial-eye">SOLAR FOCUS</div><div class="dial-val" id="dial-val">—</div><div class="dial-sub" id="dial-sub">悬停外环查看时段</div></div></div><div class="solar-story"><span class="rhythm-pill" id="rhythm-pill" hidden></span><h1 id="recap-headline"></h1><p id="lede" class="lede" hidden></p><div class="metrics" aria-label="关键数字"><div class="metric"><div class="metric-label" id="work-label">电脑工作估时</div><div class="value" id="known-time"></div><div class="delta" id="known-comparison"></div></div><div class="metric"><div class="metric-label" id="longest-label">最长连续一段</div><div class="value" id="longest-time"></div><div class="delta" id="longest-comparison"></div></div><div class="metric"><div class="metric-label" id="switch-label">观察到的任务切换</div><div class="value" id="switch-count"></div><div class="delta" id="switch-comparison"></div></div></div><div class="focus-strip" id="focus-strip" hidden></div><div id="where" class="where" hidden><div class="where-head"><span>按做事类型</span><span class="quiet" id="where-note"></span></div><div class="where-bar" id="where-bar" role="img"></div><div class="where-key" id="where-key"></div></div><div class="disc data-explain" id="data-explain" hidden><button type="button" class="disc-btn">数据说明：这些时间怎么算的</button><div class="disc-body"><div class="disc-inner"><p id="work-breakdown" class="quiet" hidden></p><p id="inference-note" class="quiet" hidden></p><p id="work-rule" class="quiet" hidden></p><button id="work-unclassified" class="link-button" hidden>查看未归类时间</button></div></div></div></div></div></header>
+<div class="solar-hero" id="solar-hero"><div class="dial-wrap" id="solar-dial-wrap"><svg class="dial-svg" id="solar-dial" viewBox="0 0 248 248" role="img" aria-label="24小时日晷专注表盘"></svg><div class="dial-center"><div class="dial-eye" id="dial-eye">SOLAR FOCUS</div><div class="dial-val" id="dial-val">—</div><div class="dial-sub" id="dial-sub">悬停外环查看时段</div></div></div><div class="solar-story"><div class="persona-bar" id="persona-bar" hidden><span class="persona-avatar-wrap"><img id="persona-img" class="persona-avatar" alt=""></span><div class="persona-meta"><div class="persona-head"><span class="persona-name" id="persona-name"></span><span class="persona-stamp" id="persona-stamp"></span></div><p class="persona-quote" id="persona-quote"></p></div><button class="persona-share" id="persona-share-btn" type="button"><i data-icon="share"></i><span>晒海报 / 小票</span></button></div><span class="rhythm-pill" id="rhythm-pill" hidden></span><h1 id="recap-headline"></h1><p id="lede" class="lede" hidden></p><div class="metrics" aria-label="关键数字"><div class="metric"><div class="metric-label" id="work-label">电脑工作估时</div><div class="value" id="known-time"></div><div class="delta" id="known-comparison"></div></div><div class="metric"><div class="metric-label" id="longest-label">最长连续一段</div><div class="value" id="longest-time"></div><div class="delta" id="longest-comparison"></div></div><div class="metric"><div class="metric-label" id="switch-label">观察到的任务切换</div><div class="value" id="switch-count"></div><div class="delta" id="switch-comparison"></div></div></div><div class="focus-strip" id="focus-strip" hidden></div><div id="where" class="where" hidden><div class="where-head"><span>按做事类型</span><span class="quiet" id="where-note"></span></div><div class="where-bar" id="where-bar" role="img"></div><div class="where-key" id="where-key"></div></div><div class="disc data-explain" id="data-explain" hidden><button type="button" class="disc-btn">数据说明：这些时间怎么算的</button><div class="disc-body"><div class="disc-inner"><p id="work-breakdown" class="quiet" hidden></p><p id="inference-note" class="quiet" hidden></p><p id="work-rule" class="quiet" hidden></p><button id="work-unclassified" class="link-button" hidden>查看未归类时间</button></div></div></div></div></div></header>
 <main><section id="today" class="grid-2"><div class="panel" id="tasks"><div class="heading"><h2 id="tasks-title">时间主要花在哪</h2><span class="heading-links"><button id="more-tasks" class="link-button">查看全部</button><button id="all-records" class="link-button">查看全部记录</button></span></div><div id="cta" hidden></div><div id="task-list" class="task-list"></div></div><div class="side" id="side"><div class="notice" id="pending-note" hidden><p id="pending-note-main"></p><p id="pending-note-sub"></p></div><div class="panel" id="hours-panel"><div class="heading"><h3>什么时候在用电脑</h3><span class="quiet" id="hours-peak"></span></div><div id="hours" class="hours" role="img"></div><div id="hour-axis" class="hour-axis" aria-hidden="true"></div></div></div></section>
 <section id="storyboard" hidden><div class="disc story-details" id="story-details"><button type="button" class="disc-btn" id="story-summary">按时间浏览截图</button><div class="disc-body"><div class="disc-inner"><p class="quiet story-note" id="story-note"></p><div class="panel" id="story-list"></div></div></div></div></section>
 <section id="rhythm"><div class="heading"><h2 id="rhythm-title">一天的时间线</h2><span id="rhythm-subtitle" class="quiet"></span></div><div class="panel timeline-panel" id="rhythm-chart"></div></section>
@@ -183,12 +200,13 @@ button{min-height:40px}.tabs button{height:38px}.icon-btn,.detail-button{width:4
 </main><footer class="footer"><div id="footer-state"></div><div><span id="generated"></span><span id="timezone"></span><span>时间为截图观察估计</span></div><p class="privacy" id="privacy-note"></p></footer></div>
 <div id="peek" class="peek" role="tooltip" hidden><div class="peek-time" id="peek-time"></div><p class="peek-title" id="peek-title"></p><p class="peek-sub" id="peek-sub"></p><ul class="peek-list" id="peek-list" hidden></ul><button class="peek-shot" id="peek-shot" type="button" aria-label="放大截图"><img id="peek-img" alt=""><span>点击放大</span></button><p class="peek-none" id="peek-none"></p></div>
 <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="截图预览" hidden><figure><img id="lb-img" alt=""></figure><div class="lb-caption"><p id="lb-caption" aria-live="polite"></p><p id="lb-meta" class="lb-meta"></p><div class="lb-film" id="lb-film" aria-label="附近截图"></div></div><button class="lb-btn lb-prev" id="lb-prev" aria-label="上一张"><i data-icon="left"></i></button><button class="lb-btn lb-next" id="lb-next" aria-label="下一张"><i data-icon="right"></i></button><button class="lb-btn lb-close" id="lb-close" aria-label="关闭预览"><i data-icon="x"></i></button></div>
-<div id="share" class="share-wrap" hidden><div class="share-scrim" id="share-scrim"></div><div class="share-dlg" role="dialog" aria-modal="true" aria-labelledby="share-title" aria-describedby="share-privacy"><div class="share-head"><div><h2 id="share-title">分享图片</h2><p class="share-sub" id="share-sub"></p></div><button class="icon-btn" id="share-close" type="button" aria-label="关闭分享"><i data-icon="x"></i></button></div><div class="share-body"><div class="share-left"><div class="share-preview" id="share-preview"><canvas id="share-canvas" role="img" aria-label="分享图片预览"></canvas></div><p class="share-privacy" id="share-privacy"><i data-icon="lock"></i><span id="share-privacy-text"></span></p></div><div class="share-side"><div class="share-opts"><button class="opt-switch" id="share-titles" type="button" role="switch" aria-checked="false"><span class="sw-track" aria-hidden="true"></span><span class="sw-text"><b>包含事项标题</b><small>列出用时最多的 5 件事</small></span></button><button class="opt-switch" id="share-shots" type="button" role="switch" aria-checked="false"><span class="sw-track" aria-hidden="true"></span><span class="sw-text"><b>包含截图拼贴</b><small>最多 6 张缩略图，可能含屏幕内容</small></span></button></div><div class="share-actions"><button class="btn-primary" id="share-save" type="button"><i data-icon="download"></i>保存图片</button><button class="btn-line" id="share-copy" type="button"><i data-icon="copy"></i>复制图片</button><button class="btn-line" id="share-native" type="button" hidden><i data-icon="share"></i>系统分享</button></div><p class="share-meta" id="share-meta" aria-live="polite"></p></div></div></div></div>
+<div id="share" class="share-wrap" hidden><div class="share-scrim" id="share-scrim"></div><div class="share-dlg" role="dialog" aria-modal="true" aria-labelledby="share-title" aria-describedby="share-privacy"><div class="share-head"><div><h2 id="share-title">分享图片</h2><p class="share-sub" id="share-sub"></p></div><button class="icon-btn" id="share-close" type="button" aria-label="关闭分享"><i data-icon="x"></i></button></div><div class="share-body"><div class="share-left"><div class="share-preview" id="share-preview"><canvas id="share-canvas" role="img" aria-label="分享图片预览"></canvas></div><p class="share-privacy" id="share-privacy"><i data-icon="lock"></i><span id="share-privacy-text"></span></p></div><div class="share-side"><div class="share-style-seg" role="group" aria-label="卡片样式"><button class="share-style-btn" id="share-style-poster" type="button" aria-pressed="true">日晷海报</button><button class="share-style-btn" id="share-style-receipt" type="button" aria-pressed="false">时间小票</button></div><div class="share-opts"><button class="opt-switch" id="share-titles" type="button" role="switch" aria-checked="false"><span class="sw-track" aria-hidden="true"></span><span class="sw-text"><b>包含事项标题</b><small>列出用时最多的 5 件事</small></span></button><button class="opt-switch" id="share-shots" type="button" role="switch" aria-checked="false"><span class="sw-track" aria-hidden="true"></span><span class="sw-text"><b>包含截图拼贴</b><small>最多 6 张缩略图，可能含屏幕内容</small></span></button></div><div class="share-actions"><button class="btn-primary" id="share-save" type="button"><i data-icon="download"></i>保存图片</button><button class="btn-line" id="share-copy" type="button"><i data-icon="copy"></i>复制图片</button><button class="btn-line" id="share-native" type="button" hidden><i data-icon="share"></i>系统分享</button></div><p class="share-meta" id="share-meta" aria-live="polite"></p></div></div></div></div>
 <div id="tip" class="tip" role="tooltip" hidden></div><div id="toast" class="toast" role="status" aria-live="polite"><i data-icon="check"></i><span id="toast-text"></span></div>
 <script type="application/json" id="report-data">{{.Data}}</script>
 <script>
 (()=>{'use strict';
 const data=JSON.parse(document.getElementById('report-data').textContent),$=id=>document.getElementById(id);
+const personaArt={{.PersonaArt}};
 const state={period:document.body.dataset.initial,day:data.anchor,query:'',category:'全部',task:'',page:0,allTasks:false,unknown:false,unclassified:false};let printing=false,printState=[];
 const colors={'写代码':'var(--code)','写东西':'var(--write)','查资料':'var(--read)','聊天沟通':'var(--chat)','看内容':'var(--watch)','玩游戏':'var(--play)','处理杂事':'var(--misc)','未细分':'var(--misc)'};
 const palette=['#4f5bd5','#2f9e8f','#d0873a','#b35c8a','#5f8fd8','#8a6fc9','#5d9c4c','#c25f5f'];let appColors=new Map();
@@ -375,11 +393,15 @@ function analyzeFocus(v,th,work,c,typed){
  const deepCats=new Set(['写代码','写文档','写东西','设计','研究','开发','coding','writing','design']);
  const commCats=new Set(['聊天沟通','开会','会议','邮件','沟通','chat','meeting']);
  const b7=baseline7d(v,deepCats);
- let deepSec=0,commSec=0,miscSec=0;
- for(const x of typed){if(deepCats.has(x.name))deepSec+=x.sec;else if(commCats.has(x.name))commSec+=x.sec;else miscSec+=x.sec}
+ let deepSec=0,commSec=0,researchSec=0,miscSec=0;
+ for(const x of typed){
+  if(deepCats.has(x.name))deepSec+=x.sec;
+  else if(commCats.has(x.name))commSec+=x.sec;
+  else{if(x.name==='查资料'||x.name==='阅读')researchSec+=x.sec;miscSec+=x.sec}
+ }
  const knownSec=deepSec+commSec+miscSec;
  const pct=n=>knownSec>0?Math.round(n*100/knownSec):0;
- const deepPct=pct(deepSec),commPct=pct(commSec),miscPct=Math.max(0,100-deepPct-commPct);
+ const deepPct=pct(deepSec),commPct=pct(commSec),researchPct=pct(researchSec),miscPct=Math.max(0,100-deepPct-commPct);
  // Merge consecutive same-task activities (gap <= 2 min) to count true continuous focus blocks
  const minDeep=work>=3600?1200:900;
  const sortedActs=(v.activities||[]).slice().sort((a,b)=>ms(a.start)-ms(b.start));
@@ -440,7 +462,31 @@ function analyzeFocus(v,th,work,c,typed){
   tips.push('节奏保持：已进入 '+rBlocks.length+' 段 '+Math.round(minDeep/60)+' 分钟以上连续专注块（最长 '+duration(c.longest_seconds)+'），适合继续沿用当前分段节奏。');
  }
  if(!tips.length&&v.review?.advice)tips.push(v.review.advice);
- return{deepPct,commPct,miscPct,focusRatio,rBlocks:rBlocks.length,peakH,peakSec,switches,avgStretch,topSrc,top1,top1Pct,top2Pct,headline,tips,b7};
+ return{deepPct,commPct,researchPct,miscPct,deepSec,commSec,researchSec,focusRatio,rBlocks:rBlocks.length,peakH,peakSec,switches,avgStretch,topSrc,top1,top1Pct,top2Pct,headline,tips,b7};
+}
+
+function resolvePersona(v,fm,work,th){
+ if(!fm||!work||work<300)return null;
+ const c=v.continuity||{},longest=c.longest_seconds||0;
+ const peakSlot=fm.peakH>=0?pad(fm.peakH)+':00–'+pad((fm.peakH+1)%24)+':00':'';
+ const nTasks=th.length;
+ // Privacy-safe aggregate-only quotes (no task titles or app names)
+ if((fm.peakH>=21||fm.peakH<=4)&&work>=1800){
+  return{id:'night_owl',name:'深夜炼丹师',stamp:'NIGHT ALCHEMIST',tagline:'夜色越深，灵感越亮',quote:(peakSlot?'黄金窗口落在 '+peakSlot+'，':'')+'深夜战力拉满，累计投入 '+duration(work)};
+ }
+ if(fm.deepPct>=42&&(fm.rBlocks>=1||longest>=900||fm.top1Pct>=45)){
+  return{id:'architect',name:'心流建筑师',stamp:'FLOW ARCHITECT',tagline:'把时间雕成整块作品',quote:'深度产出占 '+fm.deepPct+'%'+(longest>=600?'，最长连续沉浸 '+duration(longest):'')+(peakSlot?' · 高峰 '+peakSlot:'')};
+ }
+ if(fm.commPct>=30){
+  return{id:'router',name:'人类路由器',stamp:'HUMAN ROUTER',tagline:'全天候在线的高带宽枢纽',quote:fm.commPct+'% 时间用于协作沟通，同时稳住了 '+duration(work)+' 全天节奏'};
+ }
+ if(fm.switches>=20||(fm.switches>=10&&fm.avgStretch<600)){
+  return{id:'surfer',name:'高速多线程捕手',stamp:'TAB SURFER',tagline:'在信息浪花里高速穿梭',quote:(nTasks?'在 '+nTasks+' 件事之间高速横跳 ':'任务高频切换 ')+fm.switches+' 次'+(peakSlot?'，'+peakSlot+' 火力最猛':'')};
+ }
+ if(fm.researchPct>=32){
+  return{id:'explorer',name:'深海潜水员',stamp:'DEEP EXPLORER',tagline:'潜入知识深海打捞答案',quote:'花了 '+duration(fm.researchSec)+' 深挖资料（占 '+fm.researchPct+'%），保持高频好奇心'};
+ }
+ return{id:'sprinter',name:'节奏平衡家',stamp:'STEADY RHYTHM',tagline:'张弛有度，稳步向前',quote:'投入 '+duration(work)+(peakSlot?'，黄金时段 '+peakSlot:'')+'，节奏平稳推进'};
 }
 
 function render(){const v=view();if(!v)return;if(state.period==='day'&&v.anchor)state.day=v.anchor;requestAnimationFrame(fitAxes);const c=v.continuity||{},activities=v.activities||[],comp=v.comparison||{},w=v.work_time||{},work=w.available?w.estimated_seconds:v.estimated_seconds,apps=appTotals(v),fallback=!activities.length&&apps.length>0,workText=work?duration(work):w.away_seconds&&!w.missing_seconds?'0分':'—';
@@ -468,15 +514,22 @@ function render(){const v=view();if(!v)return;if(state.period==='day'&&v.anchor)
   const peakSub=fm.b7&&fm.b7.peakH>=0?'近 '+fm.b7.days+' 天常驻高峰 '+pad(fm.b7.peakH)+':00（日均 '+duration(fm.b7.peakAvgSec)+'）':(fm.peakH>=0?'该小时投入 '+duration(fm.peakSec):'积累更多记录后显示');
   const srcSub=fm.topSrc?'短时打断 '+fm.topSrc.count+' 次'+(fm.b7&&fm.b7.topSources.length&&fm.b7.topSources[0].name===fm.topSrc.name&&fm.b7.topSources[0].days>=2?' · 近 '+fm.b7.days+' 天常客':''):(fm.b7&&fm.b7.topSources.length&&fm.b7.topSources[0].days>=2?'近 '+fm.b7.days+' 天常见：'+fm.b7.topSources[0].name:'节奏较平稳');
   const focusSub=th.length>1?'前 2 项共占 '+fm.top2Pct+'%（共 '+th.length+' 件事）':'单主线推进（共 '+th.length+' 件事）';
+  const focusNote=fm.rBlocks?fm.rBlocks+' 段连续专注块':(fm.researchSec>=1800?'以探索查资料为主':'暂无 ≥15 分连续块');
   const pills=[
-   {k:'深度专注率',v:fm.focusRatio+'%',s:fm.rBlocks?fm.rBlocks+' 段连续专注块':'暂无 ≥15 分连续块',cls:fm.focusRatio>=45?'good':fm.focusRatio<20?'warn':''},
+   {k:'深度专注率',v:fm.focusRatio+'%',s:focusNote,cls:fm.focusRatio>=45?'good':(fm.focusRatio<20&&fm.researchSec<1800)?'warn':''},
    {k:'主线集中度',v:fm.top1Pct+'%',s:focusSub,cls:fm.top1Pct>=40?'good':th.length>=6&&fm.top1Pct<25?'warn':''},
    {k:'黄金专注时段',v:fm.peakH>=0?pad(fm.peakH)+':00–'+pad((fm.peakH+1)%24)+':00':'—',s:peakSub,cls:''},
    {k:'最大干扰源',v:fm.topSrc?fm.topSrc.name:'暂无明显干扰',s:srcSub,cls:fm.topSrc&&fm.topSrc.count>=3?'warn':'good'}
   ];
   for(const p of pills){const d=el('div','focus-pill'+(p.cls?' '+p.cls:''));const vEl=el('div','fv',p.v);vEl.title=p.v;const sEl=el('div','fs',p.s);sEl.title=p.s;d.append(el('div','fk',p.k),vEl,sEl);fs.append(d)}
+  const persona=resolvePersona(v,fm,work,th);
+  const pb=$('persona-bar');
+  if(persona&&personaArt[persona.id]){
+   pb.hidden=false;$('persona-img').src=personaArt[persona.id];$('persona-img').alt=persona.name;
+   $('persona-name').textContent=persona.name;$('persona-stamp').textContent=persona.stamp;$('persona-quote').textContent=persona.quote;
+  }else{pb.hidden=true}
  }else{
-  $('focus-strip').hidden=true;
+  $('focus-strip').hidden=true;$('persona-bar').hidden=true;
   if(fallback&&work){headline=who+'电脑工作约 '+duration(work)+(state.period==='day'&&bounds.length?'（'+localClock(bounds[0])+'–'+localClock(bounds.at(-1))+'）':'')+'，但还没整理出具体做了什么。';
    const order=busy.slice().sort((a,b)=>a.h-b.h);lede=(lb?'最长一次连续在电脑前 '+duration((lb[1]-lb[0])/1000)+'（'+localClock(lb[0])+'–'+localClock(lb[1])+'）':'')+(order.length?(lb?'；':'')+'最忙的是 '+order.map(x=>x.hh+'点（'+duration(x.sec)+'）').join('和'):'')+(lb||order.length?'。':'')+'整理之后，这里会写出你具体做了哪些事。'}
  }
@@ -540,12 +593,14 @@ function renderSolarDial(v,work,workText,typed,c){
  const showDial=state.period==='day';
  wrap.hidden=!showDial;hero.classList.toggle('no-dial',!showDial);
  let badge='';
- if(work>0&&typed.length){
-  const top=typed[0].name;
-  if(c.longest_seconds>=2700)badge='✦ 深度心流 · '+top+'为主';
-  else if(c.task_switches>=10)badge='✦ 多线推进 · '+top+'为主';
-  else badge='✦ '+top+'聚焦';
- }else if(work>0){badge='✦ 待整理活跃记录'}
+ if($('persona-bar').hidden){
+  if(work>0&&typed.length){
+   const top=typed[0].name;
+   if(c.longest_seconds>=2700)badge='✦ 深度心流 · '+top+'为主';
+   else if(c.task_switches>=10)badge='✦ 多线推进 · '+top+'为主';
+   else badge='✦ '+top+'聚焦';
+  }else if(work>0){badge='✦ 待整理活跃记录'}
+ }
  pill.textContent=badge;pill.hidden=!badge;
  if(!showDial)return;
  const ns='http://www.w3.org/2000/svg',mk=(t,attrs)=>{const n=document.createElementNS(ns,t);for(const[k,val]of Object.entries(attrs))n.setAttribute(k,String(val));return n};
@@ -854,10 +909,10 @@ document.addEventListener('keydown',e=>{if($('lightbox').hidden){if(e.key==='Esc
 
 for(const[id,direction]of[['date-prev',-1],['date-next',1]])$(id).addEventListener('click',()=>{const n=dateItems[dateItems.findIndex(d=>d.value===curDate)+direction];if(n){closePop();hidePeek(true);state.day=n.value;reset();render()}});
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>{closePop();hidePeek(true);state.period=b.dataset.period;reset();render()}));document.querySelector('[role=tablist]').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const buttons=[...document.querySelectorAll('[data-period]')].filter(b=>!b.hidden),i=buttons.findIndex(b=>b.dataset.period===state.period),next=buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length];e.preventDefault();next.click();next.focus()});
-// Share card: drawn client-side on a canvas (text + shapes only). Aggregate numbers by default;
+// Share card: drawn client-side on a canvas (Solar Poster or Thermal Receipt). Aggregate numbers by default;
 // task titles and screenshot thumbnails are strictly opt-in. Nothing leaves the page unless the user saves/copies/shares.
-const SFF='-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif',SW=1080,SP=72;
-const share={opener:null,titles:false,shots:false,blob:null,seq:0,size:[0,0]};
+const SFF='-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif',SMONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',SW=1080,SP=72;
+const share={opener:null,style:'poster',titles:false,shots:false,blob:null,seq:0,size:[0,0]};
 const cssColor=c=>{const m=/^var\((--[\w-]+)\)$/.exec(c||'');return(m?getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim():c)||'#9aa0ad'};
 function shareFrames(v){if(!frames.length||!v)return[];if(state.period==='day')return frames.filter(f=>localDay(f.t)===state.day);const a=ms(v.start),b=ms(v.end);return frames.filter(f=>f.t>=a&&f.t<b)}
 function shareData(){const v=view();if(!v)return null;const w=v.work_time||{},work=(w.available?w.estimated_seconds:v.estimated_seconds)||0,acts=v.activities||[],who=whoLabel();
@@ -870,19 +925,32 @@ function shareData(){const v=view();if(!v)return null;const w=v.work_time||{},wo
  const kpis=[['work-label','known-time'],['longest-label','longest-time'],['switch-label','switch-count']].map(([l,n])=>({label:$(l).textContent.replace(/（.*?）/g,''),value:$(n).textContent}));
  let rhythm;if(state.period==='day'||state.period==='range'){const hb=hourBuckets(v);rhythm={title:'每小时用电脑的时长',bars:hb.map(x=>({v:x.sec,label:String(x.hh)})),max:3600,every:hb.length>12?3:hb.length>6?2:1}}
  else{const dv=k=>(data.calendar||[]).find(x=>x.anchor===k),days=(v.days||[]).filter(d=>d.date<=dayKey(data.generated_at)),bars=days.map(d=>({v:dv(d.date)?.work_time?.estimated_seconds||0,label:state.period==='week'?'周'+weekday(d.date):String(Number(d.date.slice(-2)))}));rhythm={title:'每天的电脑工作估时',bars,max:Math.max(3600,...bars.map(b=>b.v)),every:bars.length>10?5:1}}
- const titles=themesOf(v).filter(g=>g.seconds>0).sort((a,b)=>b.seconds-a.seconds).slice(0,5).map(g=>({name:named(g),sec:g.seconds,color:cssColor(colors[g.cat]||'var(--misc)')}));
- return{v,period,date,window:$('observed-window').textContent,headline,kpis,parts,top:parts.filter(c=>!c.unknown).slice(0,3),rest:parts.filter(c=>!c.unknown).slice(3).reduce((n,c)=>n+c.sec,0),unknown:parts.find(c=>c.unknown)?.sec||0,total:parts.reduce((n,c)=>n+c.sec,0)||1,rhythm,titles,shots:sample(shareFrames(v),6),file:'daylog-'+(state.period==='day'?state.day:s0+'-'+state.period)+'.png'}}
-const loadImg=src=>new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src});
+ const th=themesOf(v);
+ const fm=acts.length?analyzeFocus(v,th,work,v.continuity||{},cats):null;
+ const persona=resolvePersona(v,fm,work,th);
+ const peakSlot=fm&&fm.peakH>=0?pad(fm.peakH)+':00–'+pad((fm.peakH+1)%24)+':00':'—';
+ const titles=th.filter(g=>g.seconds>0).sort((a,b)=>b.seconds-a.seconds).slice(0,5).map(g=>({name:named(g),sec:g.seconds,color:cssColor(colors[g.cat]||'var(--misc)')}));
+ const stampNo=(state.period==='day'?state.day:s0).replace(/-/g,'');
+ return{v,period,date,stampNo,window:$('observed-window').textContent,headline,kpis,parts,top:parts.filter(c=>!c.unknown).slice(0,4),rest:parts.filter(c=>!c.unknown).slice(4).reduce((n,c)=>n+c.sec,0),unknown:parts.find(c=>c.unknown)?.sec||0,total:parts.reduce((n,c)=>n+c.sec,0)||1,rhythm,persona,peakSlot,titles,shots:sample(shareFrames(v),6),file:'daylog-'+(state.period==='day'?state.day:s0+'-'+state.period)+(share.style==='receipt'?'-receipt':'')+'.png'}}
+const loadImg=src=>new Promise(res=>{if(!src){res(null);return}const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src});
 function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
-function wrapLines(c,text,max,limit){const out=[];let line='';for(const ch of[...text]){if(c.measureText(line+ch).width>max&&line){out.push(line);line=ch.trim()?ch:'';if(out.length===limit)break}else line+=ch}if(out.length<limit&&line)out.push(line);if(out.length===limit&&out.join('').length<[...text].length){let l=out[limit-1];while(l&&c.measureText(l+'…').width>max)l=l.slice(0,-1);out[limit-1]=l+'…'}return out}
-function fitText(c,text,max){if(c.measureText(text).width<=max)return text;let t=text;while(t&&c.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'}
+function wrapLines(c,text,max,limit){const out=[];let line='';for(const ch of[...text]){if(c.measureText(line+ch).width>max&&line){out.push(line);line=ch.trim()?ch:'';if(out.length===limit)break}else line+=ch}if(out.length<limit&&line)out.push(line);if(out.length===limit&&out.join('').length<[...text].length){let l=[...out[limit-1]];while(l.length&&c.measureText(l.join('')+'…').width>max)l.pop();out[limit-1]=l.join('')+'…'}return out}
+function fitText(c,text,max){if(c.measureText(text).width<=max)return text;let chars=[...text];while(chars.length&&c.measureText(chars.join('')+'…').width>max)chars.pop();return chars.join('')+'…'}
 function drawMark(c,x,y,s){const k=s/28,g=c.createLinearGradient(x,y,x+s,y+s);g.addColorStop(0,'#47745d');g.addColorStop(1,'#254536');c.fillStyle=g;rr(c,x,y,s,s,7*k);c.fill();
  const sg=c.createLinearGradient(0,y+7*k,0,y+12*k);sg.addColorStop(0,'#f3cf88');sg.addColorStop(1,'#e7ab65');c.fillStyle=sg;c.beginPath();c.arc(x+14*k,y+12*k,5*k,Math.PI,0);c.closePath();c.fill();
  c.fillStyle='#f7f5ef';for(const[yy,ww]of[[12,17],[16,13],[20,9]]){rr(c,x+6*k,y+yy*k,ww*k,2*k,k);c.fill()}}
-// Lays out and paints the Solar Chronograph share card in either dark or light theme.
-function paintShare(c,d,imgs,H){
+function drawPersonaCircle(c,im,cx,cy,r,ringColor){
+ c.save();
+ c.beginPath();c.arc(cx,cy,r+4,0,Math.PI*2);c.fillStyle=ringColor;c.fill();
+ c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.clip();
+ c.fillStyle='#f7f3e8';c.fillRect(cx-r,cy-r,r*2,r*2);
+ if(im){c.drawImage(im,cx-r,cy-r,r*2,r*2)}
+ c.restore();
+}
+// Template 1: Solar Chronograph Poster with Persona Sticker Medallion
+function paintShare(c,d,imgs,pImg,H){
  const dark=currentTheme()==='dark';
- const ink=dark?'#f3f1eb':'#1a1c1a',sub=dark?'#9ea3b0':'#4f5450',faint=dark?'#6e7483':'#7a807a',line=dark?'rgba(255,255,255,.10)':'#e4e0d5',cardBg=dark?'rgba(255,255,255,.04)':'#fffdf9',accent=dark?'#f0b95b':'#235943',accentSoft=dark?'rgba(240,185,91,.16)':'rgba(35,89,67,.10)';
+ const ink=dark?'#f3f1eb':'#1a1c1a',sub=dark?'#9ea3b0':'#4f5450',faint=dark?'#6e7483':'#7a807a',line=dark?'rgba(255,255,255,.10)':'#e4e0d5',cardBg=dark?'rgba(255,255,255,.045)':'#fffdf9',accent=dark?'#f0b95b':'#235943',accentSoft=dark?'rgba(240,185,91,.16)':'rgba(35,89,67,.10)';
  const inner=SW-SP*2,f=(w,px)=>w+' '+px+'px '+SFF;
  c.textBaseline='alphabetic';c.textAlign='left';
  if(H){
@@ -890,67 +958,208 @@ function paintShare(c,d,imgs,H){
   if(dark){bg.addColorStop(0,'#0c0e13');bg.addColorStop(1,'#07080a')}
   else{bg.addColorStop(0,'#faf8f2');bg.addColorStop(1,'#f1ede3')}
   c.fillStyle=bg;c.fillRect(0,0,SW,H);
-  const glow=c.createRadialGradient(SW*.2,120,20,SW*.2,120,520);
+  const glow=c.createRadialGradient(SW*.22,140,20,SW*.22,140,560);
   glow.addColorStop(0,dark?'rgba(240,185,91,.14)':'rgba(236,181,92,.20)');glow.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle=glow;c.fillRect(0,0,SW,H);
   c.fillStyle=accent;c.fillRect(0,0,SW,8);
  }
- let y=SP+6;drawMark(c,SP,y,64);c.fillStyle=ink;c.font=f(700,38);c.fillText('Daylog',SP+84,y+30);c.fillStyle=sub;c.font=f(400,22);c.fillText('日晷复盘',SP+84,y+60);
- c.font=f(600,24);const pw=c.measureText(d.period).width+40;c.fillStyle=accentSoft;rr(c,SW-SP-pw,y+12,pw,44,22);c.fill();c.fillStyle=accent;c.textAlign='center';c.fillText(d.period,SW-SP-pw/2,y+42);c.textAlign='left';
- y+=64+56;
- // Signature 24h Solar Chronograph dial on daily share cards
+ let y=SP+6;drawMark(c,SP,y,60);c.fillStyle=ink;c.font=f(700,36);c.fillText('Daylog',SP+78,y+28);c.fillStyle=sub;c.font=f(400,21);c.fillText('日晷复盘',SP+78,y+56);
+ c.font=f(600,23);const pw=c.measureText(d.period).width+40;c.fillStyle=accentSoft;rr(c,SW-SP-pw,y+10,pw,42,21);c.fill();c.fillStyle=accent;c.textAlign='center';c.fillText(d.period,SW-SP-pw/2,y+39);c.textAlign='left';
+ y+=60+40;
+ // Featured Persona Medallion Banner
+ if(d.persona){
+  const ph=176;
+  if(H){
+   c.fillStyle=dark?'rgba(240,185,91,.07)':'rgba(35,89,67,.06)';
+   rr(c,SP,y,inner,ph,26);c.fill();
+   c.strokeStyle=dark?'rgba(240,185,91,.28)':'rgba(35,89,67,.22)';c.lineWidth=2;c.stroke();
+   drawPersonaCircle(c,pImg,SP+94,y+ph/2,64,accent);
+  }
+  const px=SP+184,pw2=inner-208;
+  c.font='700 18px '+SMONO;
+  const sw=c.measureText(d.persona.stamp).width+26;
+  c.fillStyle=accentSoft;rr(c,px,y+28,sw,32,16);c.fill();
+  c.fillStyle=accent;c.fillText(d.persona.stamp,px+13,y+50);
+  c.fillStyle=ink;c.font=f(800,40);c.fillText(fitText(c,d.persona.name,pw2),px,y+106);
+  c.fillStyle=sub;c.font=f(500,23);c.fillText(fitText(c,d.persona.quote,pw2),px,y+146);
+  y+=ph+36;
+ }
+ // Crisp 270° adaptive Solar Chronograph dial on daily share cards
  const segs=state.period==='day'?solarSegments(d.v):[];
  if(segs.length){
+  let winStart=480,winEnd=1200;
+  const first=Math.min(...segs.map(s=>s.a)),last=Math.max(...segs.map(s=>s.b));
+  winStart=Math.max(0,Math.floor(first/60)*60);
+  winEnd=Math.min(1440,Math.ceil(last/60)*60);
+  if(winEnd-winStart<240){winStart=Math.max(0,winStart-60);winEnd=Math.min(1440,winStart+240)}
+  const winSpan=Math.max(60,winEnd-winStart);
   const cx=SP+118,cy=y+118,r=94;
-  c.save();c.strokeStyle=dark?'rgba(255,255,255,.08)':'rgba(26,28,26,.08)';c.lineWidth=18;c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.stroke();
+  const startRad=(135*Math.PI)/180,spanRad=(270*Math.PI)/180;
+  c.save();
+  c.strokeStyle=dark?'rgba(255,255,255,.09)':'rgba(26,28,26,.09)';c.lineWidth=18;c.lineCap='butt';
+  c.beginPath();c.arc(cx,cy,r,startRad,startRad+spanRad);c.stroke();
   for(const s of segs){
-   const a0=-Math.PI/2+(s.a/1440)*Math.PI*2,a1=-Math.PI/2+Math.max(s.b,s.a+10)/1440*Math.PI*2;
-   c.strokeStyle=cssColor(s.color);c.lineWidth=16;c.lineCap='round';c.beginPath();c.arc(cx,cy,r,a0,a1);c.stroke();
+   const f0=Math.max(0,Math.min(1,(s.a-winStart)/winSpan)),f1=Math.max(f0,Math.min(1,(s.b-winStart)/winSpan));
+   const a0=startRad+f0*spanRad,a1=Math.min(startRad+spanRad,Math.max(a0+0.025,startRad+f1*spanRad));
+   c.strokeStyle=cssColor(s.color);c.lineWidth=16;c.lineCap='butt';c.beginPath();c.arc(cx,cy,r,a0,a1);c.stroke();
   }
-  c.fillStyle=accent;c.font=f(700,15);c.textAlign='center';c.fillText('SOLAR FOCUS',cx,cy-18);
+  c.fillStyle=accent;c.font='700 14px '+SMONO;c.textAlign='center';c.fillText('SOLAR FOCUS',cx,cy-18);
   const dialTxt=d.kpis[0]?.value||'—';
-  c.fillStyle=ink;c.font=f(800,dialTxt.length>=6?28:dialTxt.length>=5?32:38);c.fillText(dialTxt,cx,cy+22,148);
+  c.fillStyle=ink;c.font=f(800,dialTxt.length>=6?26:dialTxt.length>=5?30:36);c.fillText(dialTxt,cx,cy+22,144);
+  c.fillStyle=faint;c.font='600 15px '+SMONO;c.fillText(pad(Math.floor(winStart/60))+':00–'+pad(Math.floor(winEnd/60))+':00',cx,cy+86);
   c.textAlign='left';c.restore();
   const tx=SP+264,tw2=SW-SP-tx;
-  c.fillStyle=ink;c.font=f(700,32);c.fillText(fitText(c,d.date,tw2),tx,y+42);
-  c.fillStyle=sub;c.font=f(400,22);c.fillText(fitText(c,d.window,tw2),tx,y+78);
-  c.fillStyle=ink;c.font=f(700,38);let ly=y+126;for(const l of wrapLines(c,d.headline,tw2,3)){c.fillText(l,tx,ly);ly+=50}
-  y=Math.max(y+256,ly+16);
+  c.fillStyle=ink;c.font=f(700,32);c.fillText(fitText(c,d.date,tw2),tx,y+44);
+  c.fillStyle=sub;c.font=f(400,22);c.fillText(fitText(c,d.window,tw2),tx,y+80);
+  c.fillStyle=ink;c.font=f(700,34);let ly=y+128;for(const l of wrapLines(c,d.headline,tw2,3)){c.fillText(l,tx,ly);ly+=46}
+  y=Math.max(y+248,ly+16);
  }else{
-  y+=24;c.fillStyle=ink;c.font=f(700,34);c.fillText(fitText(c,d.date,inner),SP,y);y+=42;c.fillStyle=sub;c.font=f(400,24);c.fillText(fitText(c,d.window,inner),SP,y);
-  y+=60;c.fillStyle=ink;c.font=f(700,48);for(const l of wrapLines(c,d.headline,inner,3)){y+=10;c.fillText(l,SP,y+40);y+=60}
-  y+=24;
+  y+=12;c.fillStyle=ink;c.font=f(700,34);c.fillText(fitText(c,d.date,inner),SP,y);y+=42;c.fillStyle=sub;c.font=f(400,24);c.fillText(fitText(c,d.window,inner),SP,y);
+  y+=56;c.fillStyle=ink;c.font=f(700,44);for(const l of wrapLines(c,d.headline,inner,3)){y+=8;c.fillText(l,SP,y+38);y+=56}
+  y+=20;
  }
- const gap=20,tw=(inner-gap*2)/3;d.kpis.forEach((k,i)=>{const x=SP+i*(tw+gap);c.fillStyle=cardBg;rr(c,x,y,tw,146,20);c.fill();c.strokeStyle=line;c.lineWidth=2;c.stroke();c.fillStyle=sub;c.font=f(500,21);c.fillText(fitText(c,k.label,tw-48),x+24,y+46);c.fillStyle=k.value==='—'?faint:ink;c.font=f(700,42);c.fillText(fitText(c,k.value,tw-48),x+24,y+110)});
- y+=146+52;
- const head=t=>{c.fillStyle=ink;c.font=f(700,28);c.fillText(t,SP,y+28);y+=56};
- if(d.parts.length){head('时间花在哪些类型上');let x=SP;rr(c,SP,y,inner,26,13);c.save();c.clip();for(const p of d.parts){const w=p.sec/d.total*inner;c.fillStyle=p.color;c.fillRect(x,y,Math.max(0,w-(x+w<SP+inner-1?3:0)),26);x+=w}c.restore();y+=26+26;
-  const rows=d.top.slice();if(d.rest>=60)rows.push({name:'其余类型',sec:d.rest,color:'#8a8e89'});if(d.unknown>=60)rows.push({name:'没认出具体内容',sec:d.unknown,color:dark?'#3a3f4a':'#d5d8e0'});
-  for(const p of rows){c.fillStyle=p.color;rr(c,SP,y+6,22,22,11);c.fill();c.fillStyle=ink;c.font=f(500,26);c.fillText(p.name,SP+38,y+27);c.textAlign='right';c.fillStyle=sub;c.font=f(400,24);c.fillText(Math.round(p.sec/d.total*100)+'%',SW-SP,y+27);c.fillStyle=ink;c.font=f(600,26);c.fillText(duration(p.sec),SW-SP-90,y+27);c.textAlign='left';y+=46}
-  y+=30}
- const r=d.rhythm;if(r.bars.length){head(r.title);const ch=146,n=r.bars.length,slot=inner/n,bw=Math.max(4,Math.min(56,slot*.72));c.fillStyle=line;c.fillRect(SP,y+ch,inner,2);
-  r.bars.forEach((b,i)=>{const h=b.v?Math.max(6,b.v/r.max*ch):0,x=SP+i*slot+(slot-bw)/2;if(h){c.fillStyle=b.v>=r.max*.66?accent:(dark?'rgba(240,185,91,.42)':'rgba(35,89,67,.42)');rr(c,x,y+ch-h,bw,h,Math.min(8,bw/2));c.fill()}if(i%r.every===0){c.fillStyle=faint;c.font=f(400,20);c.textAlign='center';c.fillText(b.label,x+bw/2,y+ch+32);c.textAlign='left'}});y+=ch+32+40}
- if(d.titles&&d.titles.length){head('用时最多的事');for(const t of d.titles){c.fillStyle=t.color;rr(c,SP,y+8,8,28,4);c.fill();c.fillStyle=ink;c.font=f(500,26);c.fillText(fitText(c,t.name,inner-200),SP+24,y+31);c.textAlign='right';c.fillStyle=sub;c.font=f(500,24);c.fillText(duration(t.sec),SW-SP,y+31);c.textAlign='left';y+=50}y+=24}
- if(imgs&&imgs.length){head('截图拼贴');const cols=3,g=16,w=(inner-g*(cols-1))/cols,h=Math.round(w*10/16);imgs.forEach((im,i)=>{const x=SP+(i%cols)*(w+g),yy=y+Math.floor(i/cols)*(h+g);c.save();rr(c,x,yy,w,h,14);c.clip();c.fillStyle=cardBg;c.fillRect(x,yy,w,h);if(im){const s=Math.max(w/im.width,h/im.height);c.drawImage(im,x,yy,im.width*s,im.height*s)}c.restore()});y+=Math.ceil(imgs.length/cols)*(h+g)-g+48}
- y+=8;c.fillStyle=line;c.fillRect(SP,y,inner,2);y+=28;drawMark(c,SP,y,36);c.fillStyle=sub;c.font=f(400,22);c.fillText('由 Daylog 生成 · github.com/cosin2077/daylog',SP+52,y+26);
+ const gap=20,tw=(inner-gap*2)/3;d.kpis.forEach((k,i)=>{const x=SP+i*(tw+gap);c.fillStyle=cardBg;rr(c,x,y,tw,140,20);c.fill();c.strokeStyle=line;c.lineWidth=2;c.stroke();c.fillStyle=sub;c.font=f(500,21);c.fillText(fitText(c,k.label,tw-48),x+24,y+44);c.fillStyle=k.value==='—'?faint:ink;c.font=f(700,40);c.fillText(fitText(c,k.value,tw-48),x+24,y+106)});
+ y+=140+46;
+ const head=t=>{c.fillStyle=ink;c.font=f(700,27);c.fillText(t,SP,y+26);y+=52};
+ if(d.parts.length){head('时间花在哪些类型上');let x=SP;rr(c,SP,y,inner,26,13);c.save();c.clip();for(const p of d.parts){const w=p.sec/d.total*inner;c.fillStyle=p.color;c.fillRect(x,y,Math.max(0,w-(x+w<SP+inner-1?3:0)),26);x+=w}c.restore();y+=26+24;
+  const rows=d.top.slice(0,3);const restSec=d.parts.filter(c=>!c.unknown).slice(3).reduce((n,c)=>n+c.sec,0);
+  if(restSec>=60)rows.push({name:'其余类型',sec:restSec,color:'#8a8e89'});
+  if(d.unknown>=60)rows.push({name:'没认出具体内容',sec:d.unknown,color:dark?'#3a3f4a':'#d5d8e0'});
+  for(const p of rows){c.fillStyle=p.color;rr(c,SP,y+6,20,20,10);c.fill();c.fillStyle=ink;c.font=f(500,25);c.fillText(p.name,SP+34,y+25);c.textAlign='right';c.fillStyle=sub;c.font=f(400,23);c.fillText(Math.round(p.sec/d.total*100)+'%',SW-SP,y+25);c.fillStyle=ink;c.font=f(600,25);c.fillText(duration(p.sec),SW-SP-88,y+25);c.textAlign='left';y+=44}
+  y+=26}
+ const r=d.rhythm;if(r.bars.length){head(r.title);const ch=136,n=r.bars.length,slot=inner/n,bw=Math.max(4,Math.min(56,slot*.72));c.fillStyle=line;c.fillRect(SP,y+ch,inner,2);
+  r.bars.forEach((b,i)=>{const h=b.v?Math.max(6,b.v/r.max*ch):0,x=SP+i*slot+(slot-bw)/2;if(h){c.fillStyle=b.v>=r.max*.66?accent:(dark?'rgba(240,185,91,.42)':'rgba(35,89,67,.42)');rr(c,x,y+ch-h,bw,h,Math.min(8,bw/2));c.fill()}if(i%r.every===0){c.fillStyle=faint;c.font=f(400,20);c.textAlign='center';c.fillText(b.label,x+bw/2,y+ch+30);c.textAlign='left'}});y+=ch+30+36}
+ if(d.titles&&d.titles.length){head('用时最多的事');for(const t of d.titles){c.fillStyle=t.color;rr(c,SP,y+8,8,26,4);c.fill();c.fillStyle=ink;c.font=f(500,25);c.fillText(fitText(c,t.name,inner-200),SP+24,y+29);c.textAlign='right';c.fillStyle=sub;c.font=f(500,23);c.fillText(duration(t.sec),SW-SP,y+29);c.textAlign='left';y+=48}y+=20}
+ if(imgs&&imgs.length){head('截图拼贴');const cols=3,g=16,w=(inner-g*(cols-1))/cols,h=Math.round(w*10/16);imgs.forEach((im,i)=>{const x=SP+(i%cols)*(w+g),yy=y+Math.floor(i/cols)*(h+g);c.save();rr(c,x,yy,w,h,14);c.clip();c.fillStyle=cardBg;c.fillRect(x,yy,w,h);if(im){const s=Math.max(w/im.width,h/im.height);c.drawImage(im,x,yy,im.width*s,im.height*s)}c.restore()});y+=Math.ceil(imgs.length/cols)*(h+g)-g+44}
+ y+=8;c.fillStyle=line;c.fillRect(SP,y,inner,2);y+=28;drawMark(c,SP,y,36);c.fillStyle=sub;c.font=f(500,22);c.fillText('Daylog · 本地隐私时间记录 · github.com/cosin2077/daylog',SP+52,y+26);
  return y+36+SP-8}
+
+// Template 2: Retro Archival Thermal Time Receipt
+function paintReceipt(c,d,imgs,pImg,H){
+ const dark=currentTheme()==='dark';
+ const outerBg=dark?'#14171f':'#e8e2d5';
+ const paper='#fbf8f0',ink='#1d1b18',sub='#5b564e',faint='#8a8478',dash='#cbc4b6',accent='#235943',gold='#b97a26';
+ const padX=92,rx=padX,rw=SW-padX*2,inX=rx+58,inW=rw-116,zig=14,topY=64;
+ const f=(w,px)=>w+' '+px+'px '+SFF,fm=(w,px)=>w+' '+px+'px '+SMONO;
+ c.textBaseline='alphabetic';c.textAlign='left';
+ if(H){
+  c.fillStyle=outerBg;c.fillRect(0,0,SW,H);
+  const botY=H-64;
+  c.save();
+  c.shadowColor=dark?'rgba(0,0,0,.45)':'rgba(40,32,20,.16)';c.shadowBlur=36;c.shadowOffsetY=14;
+  c.beginPath();c.moveTo(rx,topY+zig);
+  const steps=Math.floor(rw/(zig*2));
+  const stepW=rw/steps;
+  for(let i=0;i<steps;i++){c.lineTo(rx+i*stepW+stepW/2,topY);c.lineTo(rx+(i+1)*stepW,topY+zig)}
+  c.lineTo(rx+rw,botY-zig);
+  for(let i=steps;i>0;i--){c.lineTo(rx+(i-1)*stepW+stepW/2,botY);c.lineTo(rx+(i-1)*stepW,botY-zig)}
+  c.closePath();c.fillStyle=paper;c.fill();c.restore();
+ }
+ const rule=yy=>{c.save();c.strokeStyle=dash;c.lineWidth=2;c.setLineDash([8,7]);c.beginPath();c.moveTo(inX,yy);c.lineTo(inX+inW,yy);c.stroke();c.restore()};
+ let y=topY+66;
+ // Receipt header
+ c.textAlign='center';
+ c.fillStyle=accent;c.font=fm(700,22);c.fillText('DAYLOG · TIME RECEIPT',SW/2,y);y+=34;
+ c.fillStyle=faint;c.font=fm(500,19);c.fillText('NO. '+(d.stampNo||'00000000')+'   /   '+d.period.toUpperCase()+'   /   LOCAL-FIRST',SW/2,y);y+=28;
+ c.fillStyle=sub;c.font=f(500,22);c.fillText(fitText(c,d.date+(d.window?' · '+d.window:''),inW),SW/2,y);y+=28;
+ rule(y);y+=36;
+ // Centered Collectible Persona Stamp
+ if(d.persona){
+  if(H)drawPersonaCircle(c,pImg,SW/2,y+74,70,accent);
+  y+=168;
+  c.fillStyle=gold;c.font=fm(700,19);c.fillText('★  '+d.persona.stamp+'  ★',SW/2,y);y+=46;
+  c.fillStyle=ink;c.font=f(800,44);c.fillText(d.persona.name,SW/2,y);y+=38;
+  c.fillStyle=sub;c.font=f(500,23);
+  for(const l of wrapLines(c,'「'+d.persona.quote+'」',inW-20,2)){c.fillText(l,SW/2,y);y+=34}
+  y+=12;rule(y);y+=36;
+ }
+ c.textAlign='left';
+ // Itemized Category Table
+ c.fillStyle=faint;c.font=fm(700,19);c.fillText('ITEM / CATEGORY',inX,y);
+ c.textAlign='right';c.fillText('TIME',inX+inW-94,y);c.fillText('PCT',inX+inW,y);
+ c.textAlign='left';y+=18;
+ c.fillStyle=dash;c.fillRect(inX,y,inW,1.5);y+=36;
+ const rows=d.top.slice();
+ if(d.rest>=60)rows.push({name:'其余类型',sec:d.rest,color:'#8a8e89'});
+ if(d.unknown>=60)rows.push({name:'未归类时间',sec:d.unknown,color:'#b7b2a6'});
+ if(!rows.length)rows.push({name:'待整理活动',sec:d.total,color:accent});
+ for(const p of rows){
+  c.fillStyle=p.color;rr(c,inX,y-17,16,16,8);c.fill();
+  c.fillStyle=ink;c.font=f(600,25);c.fillText(fitText(c,p.name,inW-250),inX+28,y);
+  c.textAlign='right';c.fillStyle=ink;c.font=fm(700,23);c.fillText(duration(p.sec),inX+inW-94,y);
+  c.fillStyle=sub;c.font=fm(500,21);c.fillText(Math.round(p.sec/d.total*100)+'%',inX+inW,y);
+  c.textAlign='left';y+=44;
+ }
+ y+=4;rule(y);y+=42;
+ // Summary Totals
+ const totalVal=d.kpis[0]?.value||'—',longVal=d.kpis[1]?.value||'—',swVal=d.kpis[2]?.value||'—';
+ c.fillStyle=ink;c.font=f(800,30);c.fillText('TOTAL WORK TIME',inX,y);
+ c.textAlign='right';c.fillStyle=accent;c.font=f(800,36);c.fillText(totalVal,inX+inW,y);
+ c.textAlign='left';y+=44;
+ for(const[k,val]of[['LONGEST STRETCH',longVal],['CONTEXT SWITCHES',swVal],['GOLDEN HOUR',d.peakSlot]]){
+  c.fillStyle=sub;c.font=fm(500,21);c.fillText(k,inX,y);
+  c.textAlign='right';c.fillStyle=ink;c.font=fm(700,22);c.fillText(val,inX+inW,y);
+  c.textAlign='left';y+=36;
+ }
+ if(d.titles&&d.titles.length){
+  y+=6;rule(y);y+=36;
+  c.fillStyle=faint;c.font=fm(700,19);c.fillText('TOP TASKS (OPT-IN)',inX,y);y+=34;
+  for(const t of d.titles){
+   c.fillStyle=ink;c.font=f(500,23);c.fillText('· '+fitText(c,t.name,inW-160),inX,y);
+   c.textAlign='right';c.fillStyle=sub;c.font=fm(600,21);c.fillText(duration(t.sec),inX+inW,y);
+   c.textAlign='left';y+=38;
+  }
+ }
+ if(imgs&&imgs.length){
+  y+=8;rule(y);y+=34;
+  const cols=3,g=14,w=(inW-g*(cols-1))/cols,h=Math.round(w*10/16);
+  imgs.forEach((im,i)=>{const x=inX+(i%cols)*(w+g),yy=y+Math.floor(i/cols)*(h+g);c.save();rr(c,x,yy,w,h,10);c.clip();c.fillStyle='#ede8dc';c.fillRect(x,yy,w,h);if(im){const s=Math.max(w/im.width,h/im.height);c.drawImage(im,x,yy,im.width*s,im.height*s)}c.restore()});
+  y+=Math.ceil(imgs.length/cols)*(h+g)-g+24;
+ }
+ y+=12;rule(y);y+=34;
+ // Decorative deterministic receipt barcode
+ if(H){
+  const seed=(d.stampNo||'20261214')+d.total;
+  let bx=inX+40,maxX=inX+inW-40,idx=0;
+  c.fillStyle=ink;
+  while(bx<maxX){
+   const code=seed.charCodeAt(idx%seed.length)+(idx*37);
+   const bw=(code%3)+2,gapW=((code>>2)%3)+2;
+   if(bx+bw<=maxX)c.fillRect(bx,y,bw,46);
+   bx+=bw+gapW;idx++;
+  }
+ }
+ y+=74;
+ c.textAlign='center';c.fillStyle=sub;c.font=fm(600,19);
+ c.fillText('RECORDED LOCALLY BY DAYLOG · github.com/cosin2077/daylog',SW/2,y);
+ c.textAlign='left';
+ return y+72+zig+64}
+
 async function drawShare(){const seq=++share.seq,d=shareData(),cv=$('share-canvas');if(!d)return;share.blob=null;$('share-save').disabled=$('share-copy').disabled=$('share-native').disabled=true;
  const showTitles=share.titles&&d.titles.length,useShots=share.shots&&d.shots.length;if(!showTitles)d.titles=null;
- $('share-sub').textContent=d.period+' · '+d.date;
- $('share-privacy-text').textContent=showTitles||useShots?'已选择加入'+[showTitles?'事项标题':'',useShots?'截图拼贴':''].filter(Boolean).join('和')+'，分享前请确认没有不想公开的内容。':'默认只含汇总数字、类型占比和时间节奏，不含事项标题、应用名或截图。图片在本机生成，不会上传。';
+ $('share-sub').textContent=d.period+' · '+d.date+(d.persona?' · '+d.persona.name:'');
+ $('share-privacy-text').textContent=showTitles||useShots?'已选择加入'+[showTitles?'事项标题':'',useShots?'截图拼贴':''].filter(Boolean).join('和')+'，分享前请确认没有不想公开的内容。':'默认只含人格徽章、汇总数字、类型占比与节奏，不含事项标题、应用名或截图。图片在本机生成，不会上传。';
  try{await document.fonts?.ready}catch(_){}
- const imgs=useShots?await Promise.all(d.shots.map(f=>loadImg(f.thumb))):null;if(seq!==share.seq)return;
- const probe=document.createElement('canvas');probe.width=SW;probe.height=4000;const H=Math.ceil(paintShare(probe.getContext('2d'),d,imgs,0));
- cv.width=SW;cv.height=H;paintShare(cv.getContext('2d'),d,imgs,H);share.size=[SW,H];share.file=d.file;
+ const[imgs,pImg]=await Promise.all([
+  useShots?Promise.all(d.shots.map(f=>loadImg(f.thumb))):Promise.resolve(null),
+  d.persona&&personaArt[d.persona.id]?loadImg(personaArt[d.persona.id]):Promise.resolve(null)
+ ]);
+ if(seq!==share.seq)return;
+ const painter=share.style==='receipt'?paintReceipt:paintShare;
+ const probe=document.createElement('canvas');probe.width=1;probe.height=1;const H=Math.ceil(painter(probe.getContext('2d'),d,imgs,pImg,0));
+ cv.width=SW;cv.height=H;painter(cv.getContext('2d'),d,imgs,pImg,H);share.size=[SW,H];share.file=d.file;
  cv.setAttribute('aria-label','分享图片预览：'+d.headline);
  cv.toBlob(b=>{if(seq!==share.seq)return;share.blob=b;$('share-save').disabled=$('share-copy').disabled=$('share-native').disabled=!b;$('share-meta').textContent=b?SW+' × '+H+' px · PNG · '+Math.max(1,Math.round(b.size/1024))+' KB':'图片生成失败'},'image/png')}
 const shareFocusables=()=>[...$('share').querySelectorAll('button:not([disabled]):not([hidden]),[href]')].filter(n=>n.offsetParent!==null);
+function setShareStyle(st){share.style=st;$('share-style-poster').setAttribute('aria-pressed',String(st==='poster'));$('share-style-receipt').setAttribute('aria-pressed',String(st==='receipt'));drawShare()}
 function openShare(){const d=shareData();if(!d)return;closePop?.();hideTip();hidePeek(true);share.opener=document.activeElement;share.titles=share.shots=false;$('share-titles').setAttribute('aria-checked','false');$('share-shots').setAttribute('aria-checked','false');
  $('share-shots').hidden=!(d.shots||[]).length;$('share-titles').hidden=!(d.titles||[]).length;
  $('share').hidden=false;document.body.style.overflow='hidden';$('share-close').focus();drawShare()}
 function closeShare(){if($('share').hidden)return;$('share').hidden=true;document.body.style.overflow='';share.seq++;const o=share.opener;share.opener=null;if(o&&o.focus&&document.contains(o))o.focus({preventScroll:true})}
 for(const[id,key]of[['share-titles','titles'],['share-shots','shots']])$(id).addEventListener('click',()=>{share[key]=!share[key];$(id).setAttribute('aria-checked',String(share[key]));drawShare()});
-$('share-btn').addEventListener('click',openShare);$('share-close').addEventListener('click',closeShare);$('share-scrim').addEventListener('click',closeShare);
+$('share-style-poster').addEventListener('click',()=>setShareStyle('poster'));
+$('share-style-receipt').addEventListener('click',()=>setShareStyle('receipt'));
+$('share-btn').addEventListener('click',openShare);$('persona-share-btn').addEventListener('click',openShare);$('share-close').addEventListener('click',closeShare);$('share-scrim').addEventListener('click',closeShare);
 $('share').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeShare()}else if(e.key==='Tab'){const f=shareFocusables();if(!f.length)return;const i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f.at(-1).focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}else if(i<0){e.preventDefault();f[0].focus()}}});
 $('share-save').addEventListener('click',()=>{if(!share.blob)return;const a=document.createElement('a'),url=URL.createObjectURL(share.blob);a.href=url;a.download=share.file;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('已保存 '+share.file)});
 $('share-copy').addEventListener('click',async()=>{if(!share.blob)return;if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){toast('这个浏览器不支持复制图片，请用「保存图片」',true);return}
