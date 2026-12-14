@@ -114,10 +114,44 @@ func (s Settings) Checkpoints() ([]int, error) {
 	return result, nil
 }
 
+// DefaultSyncTimes returns every hour on the hour (00:00–23:00).
+// Engine.RunDue coalesces missed checkpoints during sleep/hibernation and skips
+// network calls whenever local activity hashes are unchanged.
+func DefaultSyncTimes() []string {
+	times := make([]string, 24)
+	for h := 0; h < 24; h++ {
+		times[h] = fmt.Sprintf("%02d:00", h)
+	}
+	return times
+}
+
+func IsHourlySyncTimes(times []string) bool {
+	if len(times) != 24 {
+		return false
+	}
+	for h := 0; h < 24; h++ {
+		if times[h] != fmt.Sprintf("%02d:00", h) {
+			return false
+		}
+	}
+	return true
+}
+
+func FormatSyncTimes(times []string) string {
+	if IsHourlySyncTimes(times) {
+		return "每小时整点（00:00–23:00）"
+	}
+	return strings.Join(times, "、")
+}
+
 func ParseSyncTimes(raw string) ([]string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if strings.EqualFold(trimmed, "hourly") {
+		return DefaultSyncTimes(), nil
+	}
 	settings := Settings{}
-	if strings.TrimSpace(raw) != "" {
-		for _, part := range strings.Split(raw, ",") {
+	if trimmed != "" {
+		for _, part := range strings.Split(trimmed, ",") {
 			settings.SyncTimes = append(settings.SyncTimes, strings.TrimSpace(part))
 		}
 	}
@@ -177,7 +211,15 @@ func NewSettings(parent, zone, since string) (Settings, error) {
 	if _, err = rand.Read(b); err != nil {
 		return Settings{}, err
 	}
-	return Settings{Layout: DailyLayout, SourceID: hex.EncodeToString(b), DeviceName: DefaultDeviceName(), ParentPage: id, Timezone: zone, Since: since}, nil
+	return Settings{
+		SyncTimes:  DefaultSyncTimes(),
+		Layout:     DailyLayout,
+		SourceID:   hex.EncodeToString(b),
+		DeviceName: DefaultDeviceName(),
+		ParentPage: id,
+		Timezone:   zone,
+		Since:      since,
+	}, nil
 }
 
 func ValidateDeviceName(raw string) (string, error) {

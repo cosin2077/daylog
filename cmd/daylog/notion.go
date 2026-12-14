@@ -25,15 +25,15 @@ const notionHelp = `Daylog — Notion 自动同步
   daylog notion setup [--page Notion页面链接] [--database 已有Daylog库链接] [--device 设备名] [--token-stdin] [--timezone Asia/Shanghai] [--since YYYY-MM-DD] [--retry-uncertain] [--json]
   daylog notion status [--json]
   daylog notion check [--json]
-  daylog notion schedule [--times 12:00,16:00,18:00,20:00,22:00] [--json]
+  daylog notion schedule [--times hourly | 12:00,16:00,18:00,20:00,22:00 | ""] [--json]
   daylog notion sync [--date YYYY-MM-DD | --yes] [--dry-run] [--retry-uncertain] [--json]
   daylog notion disable [--json]
 
 setup 隐藏输入 Token，在目标页下建立一个 Daylog 数据库，每天一页；只有名称、日期、状态三个字段。--database 可指定已有的兼容库，多设备共用同一库时会按时间交叉合并到同一页，默认用本机主机名区分设备（也可用 --device 指定）。
 Token 加密保存在 ~/.daylog/integrations/credentials.enc，密钥为同目录 credentials.key；两者权限均限制为当前用户，整个 ~/.daylog 可随备份/迁移移动。旧系统凭据在首次读取时成功迁入加密文件后才删除。脚本请用 --token-stdin 并指定 --page。
 手动 sync 默认今天，显示日期后需要确认；--date 显式指定日期可直接执行，--yes 明确接受默认今天。脚本须使用 --date 或 --yes。
-后台每天本地时间 00:00 同步前一天，开机/联网后补传；需保持 Daylog 后台运行，可用 daylog start --login。
-schedule 设置当天覆盖同步的时间点，按已保存时区执行；--times "" 恢复仅午夜同步。错过多个时间点，恢复后只补一次最新记录。
+后台默认每小时整点（00:00–23:00）自动覆盖同步当天最新记录，并在本地时间 00:00 同步前一天；睡眠/休眠或无新记录时自动跳过，恢复后只补传一次最新记录。需保持 Daylog 后台运行，可用 daylog start --login。
+schedule 可调整同步时间点（--times hourly 为每小时整点，--times 12:00,18:00 为自定义时间点，--times "" 恢复仅午夜同步），按已保存时区执行。
 时区在 setup 时保存，跨午夜、休眠或补传都使用记录所属日期作为标题。
 已整理活动、估时与来源、未知区间、待整理数量都会同步；不上传截图、不额外调用模型。
 --dry-run 只输出本地结构化内容，不联网。--retry-uncertain 仅在确认云端没有该条记录时使用。
@@ -125,7 +125,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		}
 		message := "每天 00:00 同步前一天"
 		if len(settings.SyncTimes) > 0 {
-			message += "；当天覆盖同步：" + strings.Join(settings.SyncTimes, "、")
+			message += "；当天覆盖同步：" + notion.FormatSyncTimes(settings.SyncTimes)
 		}
 		return result(*asJSON, map[string]any{"timezone": settings.Timezone, "sync_times": append([]string{}, settings.SyncTimes...), "enabled": settings.Enabled}, "Notion 同步计划（"+settings.Timezone+"）："+message+"。后台恢复时补传最新记录；自动同步启用："+enabled(settings.Enabled))
 	}
@@ -145,7 +145,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 			message += "\n设备名称：" + settings.DeviceName
 		}
 		if len(settings.SyncTimes) > 0 {
-			message += "\n当天覆盖同步：" + strings.Join(settings.SyncTimes, "、")
+			message += "\n当天覆盖同步：" + notion.FormatSyncTimes(settings.SyncTimes)
 		}
 		if settings.Layout != notion.DailyLayout {
 			message += "\n当前为旧版双库配置，需重新运行 daylog notion setup；已有单页库可用 --database 指定。"

@@ -20,6 +20,13 @@ func TestSyncTimesNormalizeValidateAndPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !IsHourlySyncTimes(settings.SyncTimes) {
+		t.Fatalf("expected NewSettings default SyncTimes to be hourly, got %v", settings.SyncTimes)
+	}
+	hourly, err := ParseSyncTimes("hourly")
+	if err != nil || !IsHourlySyncTimes(hourly) {
+		t.Fatalf("ParseSyncTimes(hourly) failed: %v, %v", hourly, err)
+	}
 	settings.SyncTimes = got
 	root := t.TempDir()
 	if err := SaveSettings(root, settings); err != nil {

@@ -1072,18 +1072,26 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           </div>
 
           <div class="field full">
-            <label>白天定时覆盖同步时间点（留空则仅每日 00:00 同步前一天）</label>
-            <div id="notion-times-chips" class="chips-box"></div>
-            <div class="chip-add">
-              <input id="notion-time-input" class="input mono" type="text" placeholder="HH:MM，例如 12:00、18:00、22:00">
-              <button id="notion-time-add" class="btn" type="button">添加时间点</button>
+            <label>自动同步频率</label>
+            <div id="notion-schedule-seg" class="seg">
+              <button type="button" data-nsched="hourly" class="active">每小时整点（默认）</button>
+              <button type="button" data-nsched="custom">自定义时间点</button>
+              <button type="button" data-nsched="midnight">仅午夜同步</button>
             </div>
-            <div class="quick-chips">
-              <button class="quick-chip" type="button" data-pick-ntime="12:00">+ 12:00</button>
-              <button class="quick-chip" type="button" data-pick-ntime="16:00">+ 16:00</button>
-              <button class="quick-chip" type="button" data-pick-ntime="18:00">+ 18:00</button>
-              <button class="quick-chip" type="button" data-pick-ntime="20:00">+ 20:00</button>
-              <button class="quick-chip" type="button" data-pick-ntime="22:00">+ 22:00</button>
+            <span id="notion-schedule-hint" class="hint">每小时整点（00:00–23:00）自动覆盖同步当天最新记录；电脑睡眠/休眠或无新记录时自动跳过，不会重复调用接口。</span>
+            <div id="notion-custom-times-wrap" class="hidden" style="margin-top:8px">
+              <div id="notion-times-chips" class="chips-box"></div>
+              <div class="chip-add">
+                <input id="notion-time-input" class="input mono" type="text" placeholder="HH:MM，例如 12:00、18:00、22:00">
+                <button id="notion-time-add" class="btn" type="button">添加时间点</button>
+              </div>
+              <div class="quick-chips">
+                <button class="quick-chip" type="button" data-pick-ntime="12:00">+ 12:00</button>
+                <button class="quick-chip" type="button" data-pick-ntime="16:00">+ 16:00</button>
+                <button class="quick-chip" type="button" data-pick-ntime="18:00">+ 18:00</button>
+                <button class="quick-chip" type="button" data-pick-ntime="20:00">+ 20:00</button>
+                <button class="quick-chip" type="button" data-pick-ntime="22:00">+ 22:00</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1130,7 +1138,12 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   let savedApiEndpoint = '';
   let agentTestResults = {};
   const testingAgents = new Set();
-  let notionDraft = { page: '', database: '', device: '', timezone: '', sync_times: [] };
+  const HOURLY_SYNC_TIMES = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ':00');
+  function isHourlySyncTimes(arr){
+    return Array.isArray(arr) && arr.length === 24 && arr.every((v, i) => v === HOURLY_SYNC_TIMES[i]);
+  }
+  let notionDraft = { page: '', database: '', device: '', timezone: '', sync_times: HOURLY_SYNC_TIMES.slice() };
+  let notionSchedMode = 'hourly'; // hourly | custom | midnight
   let notionDirty = false;
   let dirty = false;
 
@@ -1637,6 +1650,18 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     if($('notion-timezone').value !== notionDraft.timezone){
       $('notion-timezone').value = notionDraft.timezone;
     }
+    document.querySelectorAll('#notion-schedule-seg button').forEach(b => {
+      b.classList.toggle('active', b.dataset.nsched === notionSchedMode);
+    });
+    const customWrap = $('notion-custom-times-wrap');
+    customWrap.classList.toggle('hidden', notionSchedMode !== 'custom');
+    if(notionSchedMode === 'hourly'){
+      $('notion-schedule-hint').textContent = '每小时整点（00:00–23:00）自动覆盖同步当天最新记录；电脑睡眠/休眠或无新记录时自动跳过，不会重复调用接口。';
+    }else if(notionSchedMode === 'midnight'){
+      $('notion-schedule-hint').textContent = '仅每日 00:00 同步前一天完整记录，开机或联网后自动补传。';
+    }else{
+      $('notion-schedule-hint').textContent = '按下方指定时间点覆盖同步当天记录（额外保留每日 00:00 同步前一天）。';
+    }
     renderChips('notion-times-chips', notionDraft.sync_times, idx => {
       notionDraft.sync_times.splice(idx, 1);
       notionDirty = true;
@@ -1817,9 +1842,23 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   $('notion-database').addEventListener('input', e => { notionDraft.database = e.target.value; notionDirty = true; });
   $('notion-device').addEventListener('input', e => { notionDraft.device = e.target.value; notionDirty = true; });
   $('notion-timezone').addEventListener('input', e => { notionDraft.timezone = e.target.value; notionDirty = true; });
+  document.querySelectorAll('#notion-schedule-seg button').forEach(b => b.addEventListener('click', () => {
+    const mode = b.dataset.nsched;
+    notionSchedMode = mode;
+    if(mode === 'hourly'){
+      notionDraft.sync_times = HOURLY_SYNC_TIMES.slice();
+    }else if(mode === 'midnight'){
+      notionDraft.sync_times = [];
+    }else if(isHourlySyncTimes(notionDraft.sync_times)){
+      notionDraft.sync_times = ['12:00', '18:00', '22:00'];
+    }
+    notionDirty = true;
+    renderNotion();
+  }));
   function addNotionTimeVal(v){
     v = (v || '').trim();
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)){ toast('时间格式须为 00:00–23:59，例如 18:00', 'err'); return; }
+    notionSchedMode = 'custom';
     if(!notionDraft.sync_times.includes(v)){ notionDraft.sync_times.push(v); notionDraft.sync_times.sort(); notionDirty = true; }
     renderNotion();
   }
@@ -2394,13 +2433,15 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     }
     if(resetNotion || !notionDirty){
       const n = st.notion || {};
+      const defaultTimes = n.configured ? (n.sync_times ? n.sync_times.slice() : []) : HOURLY_SYNC_TIMES.slice();
       notionDraft = {
         page: n.parent_page ? ('https://www.notion.so/' + n.parent_page) : '',
         database: n.database_id || '',
         device: n.device || '',
         timezone: n.timezone || n.system_timezone || 'Asia/Shanghai',
-        sync_times: n.sync_times ? n.sync_times.slice() : []
+        sync_times: defaultTimes
       };
+      notionSchedMode = isHourlySyncTimes(defaultTimes) ? 'hourly' : (defaultTimes.length ? 'custom' : 'midnight');
       notionDirty = false;
     }
     renderAll();

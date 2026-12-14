@@ -219,4 +219,8 @@ func TestNotionScheduleConfiguresTimesWithoutCredentialsOrEnablingSync(t *testin
 	if len(after.SyncTimes) != 0 {
 		t.Fatal("daytime schedule was not cleared")
 	}
+	rawHourly, err := commandOutput(t, "--data", s.Root, "notion", "schedule", "--times", "hourly", "--json")
+	if err != nil || json.Unmarshal(rawHourly, &response) != nil || !notion.IsHourlySyncTimes(response.SyncTimes) {
+		t.Fatalf("hourly schedule failed: %s %v", string(rawHourly), err)
+	}
 }
