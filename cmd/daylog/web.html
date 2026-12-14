@@ -157,6 +157,18 @@ button{cursor:pointer}
   font-size:11.5px;color:var(--muted);line-height:1.55;word-break:break-all;
 }
 .nav-meta strong{display:block;color:var(--ink-2);margin-bottom:3px;font-weight:600}
+.nav-gh{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 13px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface);
+  color:var(--ink-2);font-size:12px;font-weight:550;text-decoration:none;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.nav-gh:hover{background:var(--surface-hover);border-color:var(--line-strong);color:var(--ink)}
+.nav-gh-left{display:flex;align-items:center;gap:8px;min-width:0}
+.nav-gh svg{width:15px;height:15px;flex:none;opacity:.85}
+.btn-icon{padding:5px 8px}
+.btn-icon svg{width:15px;height:15px;display:block}
 
 /* Sections & Cards */
 .section{display:none;flex-direction:column;gap:18px;animation:fadeUp .2s ease}
@@ -392,7 +404,22 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .btn-update.has-update{border-color:rgba(240,185,91,.55);background:var(--solar-soft);color:var(--solar);font-weight:650}
 .btn-update.has-update:hover{background:var(--solar);color:#141008;border-color:var(--solar)}
 .btn-update.is-done{border-color:rgba(56,189,148,.45);background:var(--accent-soft);color:var(--accent)}
-.btn-update.is-loading{opacity:.88;cursor:wait}
+.btn-update.is-loading{
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--line-strong));
+  background:color-mix(in srgb,var(--accent-soft) 55%,var(--surface));
+  color:var(--ink);cursor:pointer;
+}
+.btn-update.is-loading:hover{
+  border-color:color-mix(in srgb,var(--danger) 50%,var(--line-strong));
+  background:color-mix(in srgb,var(--danger-soft) 75%,var(--surface));
+  color:var(--danger);
+}
+.btn-update.is-loading:disabled{opacity:.92;cursor:wait}
+.btn-update .update-stop-tag{
+  display:none;font-size:11px;padding-left:4px;margin-left:2px;
+  border-left:1px solid currentColor;opacity:.85;
+}
+.btn-update.is-loading:not(:disabled) .update-stop-tag{display:inline}
 .check-panel{margin-top:14px;padding:14px 16px;border-radius:12px;border:1px solid var(--line-strong);background:var(--bg)}
 .check-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:650;margin-bottom:10px}
 .check-head.ok{color:var(--accent)}
@@ -406,9 +433,47 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .check-item-title{font-weight:620;color:var(--ink)}
 .check-item-detail{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5;word-break:break-word}
 .analyze-box{margin-top:14px;padding:12px 14px;border-radius:11px;border:1px solid var(--line-strong);background:var(--bg)}
-.analyze-opts{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px;font-size:12.5px;color:var(--ink-2)}
-.analyze-opts label{display:inline-flex;align-items:center;gap:6px}
-.analyze-opts select{padding:4px 8px;border-radius:8px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font-size:12.5px;cursor:pointer}
+.analyze-opts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:12px;font-size:12.5px;color:var(--ink-2)}
+.analyze-opt-group{display:inline-flex;align-items:center;gap:7px}
+.analyze-opt-label{font-size:12.5px;color:var(--ink-2);white-space:nowrap}
+/* Custom sleek dropdown */
+.cdd{position:relative;display:inline-block}
+.cdd-btn{
+  display:inline-flex;align-items:center;justify-content:space-between;gap:8px;
+  min-width:118px;padding:5px 10px 5px 11px;border-radius:9px;
+  border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);
+  font-size:12.5px;font-weight:520;line-height:1.35;cursor:pointer;
+  transition:border-color .15s,background .15s,box-shadow .15s;
+}
+.cdd-btn:hover{border-color:color-mix(in srgb,var(--ink-2) 40%,var(--line-strong));background:var(--surface-hover)}
+.cdd.open .cdd-btn{
+  border-color:var(--accent);background:var(--surface-solid);
+  box-shadow:0 0 0 3px var(--accent-soft);
+}
+.cdd-chev{width:13px;height:13px;flex:none;color:var(--muted);transition:transform .18s ease,color .15s}
+.cdd.open .cdd-chev{transform:rotate(180deg);color:var(--accent)}
+.cdd-menu{
+  position:absolute;left:0;top:calc(100% + 6px);min-width:100%;width:max-content;z-index:45;
+  padding:4px;border-radius:11px;
+  border:1px solid var(--line-strong);background:var(--surface-solid);
+  box-shadow:0 14px 34px rgba(0,0,0,.28);
+  opacity:0;transform:translateY(-4px) scale(.98);pointer-events:none;
+  transition:opacity .14s ease,transform .14s ease;
+}
+[data-theme="light"] .cdd-menu{box-shadow:0 12px 28px rgba(32,26,18,.12)}
+.cdd.open .cdd-menu{opacity:1;transform:none;pointer-events:auto}
+.cdd-opt{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:7px 10px;border:0;border-radius:7px;background:transparent;
+  color:var(--ink);font-size:12.5px;font-weight:500;text-align:left;cursor:pointer;
+  white-space:nowrap;transition:background .1s,color .1s;
+}
+.cdd-opt:hover,.cdd-opt:focus-visible{background:var(--surface-hover);outline:none}
+.cdd-opt.selected{background:var(--accent-soft);color:var(--accent-ink);font-weight:620}
+.cdd-opt-meta{font-size:11px;color:var(--muted);font-weight:500;margin-left:4px}
+.cdd-opt.selected .cdd-opt-meta{color:var(--accent-ink);opacity:.8}
+.cdd-check{width:13px;height:13px;flex:none;opacity:0;color:var(--accent)}
+.cdd-opt.selected .cdd-check{opacity:1}
 .analyze-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--ink)}
 .analyze-head .mono{white-space:nowrap;flex:none}
 .analyze-track{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:9px}
@@ -425,7 +490,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .warn-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:16px;background:var(--solar-soft);border:1px solid rgba(240,185,91,.45);color:var(--ink)}
 .warn-banner-title{font-size:14px;font-weight:680;color:var(--solar);margin-bottom:2px}
 .warn-banner-desc{font-size:13px;color:var(--muted);line-height:1.5}
-.btn:focus-visible,.nav-item:focus-visible,.choice:focus-visible,.seg button:focus-visible,.quick-chip:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.nav-item:focus-visible,.nav-gh:focus-visible,.choice:focus-visible,.seg button:focus-visible,.quick-chip:focus-visible,.cdd-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .switch input:focus-visible + .slider{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:480px){.toast-wrap{left:14px;right:14px;max-width:none}}
 </style>
@@ -450,12 +515,16 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     </div>
     <div class="top-right">
       <span id="daemon-pill" class="pill stopped"><span class="dot"></span><span id="daemon-pill-text">读取中…</span></span>
-      <button id="update-btn" class="btn btn-sm btn-update" type="button" title="检查并安装 Daylog 更新">
+      <button id="update-btn" class="btn btn-sm btn-update" type="button" title="检查并安装 Daylog 更新" aria-busy="false">
         <svg id="update-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
         <span id="update-btn-text">检查更新</span>
+        <span class="update-stop-tag">停止</span>
       </button>
       <a class="btn btn-sm" href="/report" target="_blank" rel="noopener">查看今日报告 ↗</a>
       <button id="theme-btn" class="btn btn-sm" type="button" title="切换并保存默认主题">暖纸浅色</button>
+      <a class="btn btn-sm btn-icon" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer" title="GitHub · cosin2077/daylog" aria-label="在 GitHub 查看 Daylog 开源仓库">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
     </div>
   </div>
 </header>
@@ -488,6 +557,13 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       <strong>数据目录</strong>
       <span id="data-dir-text" class="mono">~/.daylog</span>
     </div>
+    <a class="nav-gh" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer" title="在 GitHub 查看源码与发布说明">
+      <span class="nav-gh-left">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span>cosin2077/daylog</span>
+      </span>
+      <span class="muted">↗</span>
+    </a>
   </aside>
 
   <main>
@@ -563,24 +639,14 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
           <button id="act-forget-15" class="btn btn-danger" type="button">擦除最近 15 分钟</button>
         </div>
         <div id="analyze-opts" class="analyze-opts hidden">
-          <label>单次上限
-            <select id="analyze-limit">
-              <option value="20">20 段</option>
-              <option value="50">50 段</option>
-              <option value="100" selected>100 段（默认）</option>
-              <option value="200">200 段</option>
-              <option value="0">全部（不限）</option>
-            </select>
-          </label>
-          <label>单段重试
-            <select id="analyze-retries">
-              <option value="0">0 次（不重试）</option>
-              <option value="1">1 次</option>
-              <option value="2">2 次</option>
-              <option value="3" selected>3 次（默认）</option>
-              <option value="5">5 次</option>
-            </select>
-          </label>
+          <div class="analyze-opt-group">
+            <span class="analyze-opt-label" id="lbl-analyze-limit">单次上限</span>
+            <div class="cdd" id="dd-analyze-limit" data-value="100"></div>
+          </div>
+          <div class="analyze-opt-group">
+            <span class="analyze-opt-label" id="lbl-analyze-retries">单段重试</span>
+            <div class="cdd" id="dd-analyze-retries" data-value="3"></div>
+          </div>
           <span class="muted">连续 3 段均失败时自动熔断</span>
         </div>
         <div id="analyze-box" class="analyze-box hidden" role="status" aria-live="polite">
@@ -1129,12 +1195,14 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     const r = await fetch(path, { headers: { 'Accept': 'application/json' } });
     return parseAPIResponse(r);
   }
-  async function apiPost(path, body){
-    const r = await fetch(path, {
+  async function apiPost(path, body, opts){
+    const fetchOpts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Daylog-Token': CSRF },
       body: JSON.stringify(body)
-    });
+    };
+    if(opts && opts.signal) fetchOpts.signal = opts.signal;
+    const r = await fetch(path, fetchOpts);
     return parseAPIResponse(r);
   }
 
@@ -1236,7 +1304,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     const aj = serverState.analyze_job || {};
     const pendingCount = st.pending || 0;
     const canAnalyze = pendingCount > 0 && !aj.running;
-    const selectedLimit = Number($('analyze-limit').value || 100);
+    const selectedLimit = getAnalyzeLimit();
     $('act-analyze').classList.toggle('hidden', !canAnalyze);
     $('analyze-opts').classList.toggle('hidden', !canAnalyze);
     if(selectedLimit > 0 && pendingCount > selectedLimit){
@@ -1848,17 +1916,28 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     }
   });
 
-  // Web update check & one-click install
+  // Web update check & one-click install (with live loading + click-to-stop)
   let updateInfo = null;
-  let updateBusy = false;
-  function setUpdateUI(mode, label){
+  let updateState = 'idle'; // idle | latest | checking | available | installing | done
+  let updateAbortCtrl = null;
+  let updateSilent = false;
+  let updatePrevState = 'idle';
+  let updatePrevLabel = '检查更新';
+  let updatePrevTitle = '检查并安装 Daylog 更新';
+
+  function setUpdateUI(mode, label, title){
     const btn = $('update-btn');
     const ico = $('update-ico');
     const txt = $('update-btn-text');
+    updateState = mode;
     btn.classList.remove('has-update', 'is-loading', 'is-done');
     ico.classList.remove('spin');
     btn.disabled = false;
-    if(mode === 'checking' || mode === 'installing'){
+    btn.setAttribute('aria-busy', (mode === 'checking' || mode === 'installing') ? 'true' : 'false');
+    if(mode === 'checking'){
+      btn.classList.add('is-loading');
+      ico.classList.add('spin');
+    }else if(mode === 'installing'){
       btn.classList.add('is-loading');
       ico.classList.add('spin');
       btn.disabled = true;
@@ -1868,51 +1947,85 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       btn.classList.add('is-done');
     }
     txt.textContent = label;
+    if(title !== undefined) btn.title = title;
   }
+
   async function checkUpdates(silent){
-    if(updateBusy) return;
-    updateBusy = true;
-    if(!silent) setUpdateUI('checking', '检查中…');
+    if(updateState === 'installing') return;
+    if(updateState === 'checking'){
+      if(!silent && updateSilent){
+        updateSilent = false;
+        setUpdateUI('checking', '检查中…', '正在检查更新，点击可停止');
+      }
+      return;
+    }
+    updatePrevState = updateState;
+    updatePrevLabel = $('update-btn-text').textContent || '检查更新';
+    updatePrevTitle = $('update-btn').title || '检查并安装 Daylog 更新';
+    updateSilent = !!silent;
+    const ctrl = new AbortController();
+    updateAbortCtrl = ctrl;
+    if(!silent){
+      setUpdateUI('checking', '检查中…', '正在检查更新，点击可停止');
+    }else{
+      updateState = 'checking';
+    }
     try{
-      const res = await apiPost('/api/update', { action: 'check' });
+      const res = await apiPost('/api/update', { action: 'check' }, { signal: ctrl.signal });
+      if(updateAbortCtrl !== ctrl) return;
       updateInfo = res;
       if(res.upgrade_available){
-        setUpdateUI('available', '更新 v' + res.available);
-        $('update-btn').title = '发现新版本 v' + res.available + '（当前 v' + res.current + '），点击立即更新';
-        if(!silent) toast('发现新版本 v' + res.available + '，再次点击顶栏按钮即可更新', 'ok');
+        setUpdateUI('available', '更新 v' + res.available, '发现新版本 v' + res.available + '（当前 v' + res.current + '），点击立即更新');
+        if(!updateSilent) toast('发现新版本 v' + res.available + '，再次点击顶栏按钮即可更新', 'ok');
       }else{
-        setUpdateUI('idle', '已是最新');
-        $('update-btn').title = '当前已是最新版本 v' + res.current + '，点击重新检查';
-        if(!silent) toast('当前已是最新版本（v' + res.current + '）', 'ok');
+        setUpdateUI('latest', '已是最新', '当前已是最新版本 v' + res.current + '，点击重新检查');
+        if(!updateSilent) toast('当前已是最新版本（v' + res.current + '）', 'ok');
       }
     }catch(err){
-      setUpdateUI('idle', '检查更新');
-      if(!silent) toast(err.message, 'err');
+      if(updateAbortCtrl !== ctrl) return;
+      if(err && err.name === 'AbortError'){
+        const fallbackMode = (updatePrevState === 'latest' || updatePrevState === 'available' || updatePrevState === 'done') ? updatePrevState : 'idle';
+        setUpdateUI(fallbackMode, updatePrevLabel, updatePrevTitle);
+        if(!updateSilent) toast('已停止检查更新', 'ok');
+      }else{
+        setUpdateUI('idle', '检查更新', '检查更新失败，点击重试');
+        if(!updateSilent) toast(err.message, 'err');
+      }
     }finally{
-      updateBusy = false;
+      if(updateAbortCtrl === ctrl){
+        updateAbortCtrl = null;
+        updateSilent = false;
+      }
     }
   }
+
   $('update-btn').addEventListener('click', async () => {
-    if(updateBusy) return;
+    if(updateState === 'installing') return;
+    if(updateState === 'checking'){
+      if(updateSilent){
+        updateSilent = false;
+        setUpdateUI('checking', '检查中…', '正在检查更新，点击可停止');
+        return;
+      }
+      if(updateAbortCtrl) updateAbortCtrl.abort();
+      return;
+    }
     if(!updateInfo || !updateInfo.upgrade_available){
       await checkUpdates(false);
       return;
     }
     const targetVer = updateInfo.available;
     if(!confirm('确认下载、校验签名并更新至 Daylog v' + targetVer + ' 吗？后台记录服务会自动保留状态并重启。')) return;
-    updateBusy = true;
-    setUpdateUI('installing', '下载校验中…');
+    setUpdateUI('installing', '下载校验中…', '正在下载并校验发布签名，请稍候…');
     toast('正在下载、校验 SHA-256 与发布签名并安装 v' + targetVer + '，请稍候…', 'ok');
     try{
       const res = await apiPost('/api/update', { action: 'install' });
       updateInfo = { current: res.version, available: res.version, upgrade_available: false };
-      setUpdateUI('done', '已更新 v' + res.version);
+      setUpdateUI('done', '已更新 v' + res.version, '已更新至 v' + res.version + '，重启 daylog web 生效');
       toast((res.message || ('已更新至 v' + res.version)) + '；重新运行 daylog web 即可使用新版控制台', 'ok');
     }catch(err){
-      setUpdateUI('available', '更新 v' + targetVer);
+      setUpdateUI('available', '更新 v' + targetVer, '安装失败，点击重试更新至 v' + targetVer);
       toast(err.message, 'err');
-    }finally{
-      updateBusy = false;
     }
   });
 
@@ -2011,28 +2124,202 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       }
     }
   }
-  function selectHasOption(sel, val){
-    return val !== null && [...sel.options].some(o => o.value === val);
+  // Sleek custom dropdowns for batch analyze options
+  const openDropdowns = new Set();
+  function closeAllDropdowns(except){
+    for(const dd of openDropdowns){
+      if(dd !== except) dd.close(false);
+    }
   }
+  document.addEventListener('click', e => {
+    for(const dd of openDropdowns){
+      if(!dd.root.contains(e.target)) dd.close(false);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape') closeAllDropdowns(null);
+  });
+
+  function createDropdown(root, cfg){
+    const options = cfg.options;
+    let currentVal = String(cfg.value);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cdd-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    if(cfg.labelId) btn.setAttribute('aria-labelledby', cfg.labelId);
+    const labelSpan = document.createElement('span');
+    const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chev.setAttribute('class', 'cdd-chev');
+    chev.setAttribute('viewBox', '0 0 16 16');
+    chev.setAttribute('fill', 'none');
+    chev.setAttribute('stroke', 'currentColor');
+    chev.setAttribute('stroke-width', '1.8');
+    chev.setAttribute('stroke-linecap', 'round');
+    chev.setAttribute('stroke-linejoin', 'round');
+    const chevPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    chevPath.setAttribute('d', 'M4.5 6.5 8 10l3.5-3.5');
+    chev.appendChild(chevPath);
+    btn.append(labelSpan, chev);
+
+    const menu = document.createElement('div');
+    menu.className = 'cdd-menu';
+    menu.setAttribute('role', 'listbox');
+    if(cfg.labelId) menu.setAttribute('aria-labelledby', cfg.labelId);
+
+    const optEls = [];
+    function renderSelected(){
+      const found = options.find(o => String(o.value) === currentVal) || options[0];
+      currentVal = String(found.value);
+      root.dataset.value = currentVal;
+      labelSpan.textContent = found.short || found.label;
+      optEls.forEach((el, i) => {
+        const sel = String(options[i].value) === currentVal;
+        el.classList.toggle('selected', sel);
+        el.setAttribute('aria-selected', sel ? 'true' : 'false');
+      });
+    }
+
+    function open(){
+      closeAllDropdowns(api);
+      root.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      openDropdowns.add(api);
+    }
+    function close(refocus){
+      if(!root.classList.contains('open')) return;
+      root.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      openDropdowns.delete(api);
+      if(refocus) btn.focus();
+    }
+    function select(val, silent){
+      const prev = currentVal;
+      currentVal = String(val);
+      renderSelected();
+      close(true);
+      if(!silent && prev !== currentVal && cfg.onChange) cfg.onChange(currentVal);
+    }
+
+    options.forEach((opt, idx) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'cdd-opt';
+      item.setAttribute('role', 'option');
+      const left = document.createElement('span');
+      left.textContent = opt.label;
+      if(opt.meta){
+        const m = document.createElement('span');
+        m.className = 'cdd-opt-meta';
+        m.textContent = opt.meta;
+        left.appendChild(m);
+      }
+      const chk = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chk.setAttribute('class', 'cdd-check');
+      chk.setAttribute('viewBox', '0 0 16 16');
+      chk.setAttribute('fill', 'none');
+      chk.setAttribute('stroke', 'currentColor');
+      chk.setAttribute('stroke-width', '2');
+      chk.setAttribute('stroke-linecap', 'round');
+      chk.setAttribute('stroke-linejoin', 'round');
+      const cp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      cp.setAttribute('d', 'M3.5 8.5 6.5 11.5 12.5 4.5');
+      chk.appendChild(cp);
+      item.append(left, chk);
+      item.addEventListener('click', e => { e.stopPropagation(); select(opt.value, false); });
+      item.addEventListener('keydown', e => {
+        if(e.key === 'ArrowDown'){ e.preventDefault(); optEls[(idx + 1) % optEls.length].focus(); }
+        else if(e.key === 'ArrowUp'){ e.preventDefault(); optEls[(idx - 1 + optEls.length) % optEls.length].focus(); }
+        else if(e.key === 'Escape'){ e.preventDefault(); close(true); }
+      });
+      optEls.push(item);
+      menu.appendChild(item);
+    });
+
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if(root.classList.contains('open')) close(false);
+      else open();
+    });
+    btn.addEventListener('keydown', e => {
+      if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault();
+        open();
+        const activeIdx = Math.max(0, options.findIndex(o => String(o.value) === currentVal));
+        optEls[activeIdx].focus();
+      }
+    });
+
+    root.replaceChildren(btn, menu);
+    const api = {
+      root,
+      open,
+      close,
+      getValue: () => currentVal,
+      setValue: v => {
+        if(options.some(o => String(o.value) === String(v))){
+          currentVal = String(v);
+          renderSelected();
+        }
+      }
+    };
+    renderSelected();
+    return api;
+  }
+
+  const limitOptions = [
+    { value: '20', label: '20 段' },
+    { value: '50', label: '50 段' },
+    { value: '100', label: '100 段', meta: '默认', short: '100 段（默认）' },
+    { value: '200', label: '200 段' },
+    { value: '0', label: '全部', meta: '不限', short: '全部（不限）' }
+  ];
+  const retryOptions = [
+    { value: '0', label: '0 次', meta: '不重试', short: '0 次（不重试）' },
+    { value: '1', label: '1 次' },
+    { value: '2', label: '2 次' },
+    { value: '3', label: '3 次', meta: '默认', short: '3 次（默认）' },
+    { value: '5', label: '5 次' }
+  ];
+  const ddAnalyzeLimit = createDropdown($('dd-analyze-limit'), {
+    labelId: 'lbl-analyze-limit',
+    options: limitOptions,
+    value: '100',
+    onChange: v => {
+      try{ localStorage.setItem('daylog_analyze_limit', v); }catch(_){}
+      if(serverState) renderOverview();
+    }
+  });
+  const ddAnalyzeRetries = createDropdown($('dd-analyze-retries'), {
+    labelId: 'lbl-analyze-retries',
+    options: retryOptions,
+    value: '3',
+    onChange: v => {
+      try{ localStorage.setItem('daylog_analyze_retries', v); }catch(_){}
+    }
+  });
   try{
     const savedLimit = localStorage.getItem('daylog_analyze_limit');
-    if(selectHasOption($('analyze-limit'), savedLimit)) $('analyze-limit').value = savedLimit;
+    if(savedLimit !== null) ddAnalyzeLimit.setValue(savedLimit);
     const savedRetries = localStorage.getItem('daylog_analyze_retries');
-    if(selectHasOption($('analyze-retries'), savedRetries)) $('analyze-retries').value = savedRetries;
+    if(savedRetries !== null) ddAnalyzeRetries.setValue(savedRetries);
   }catch(_){}
-  $('analyze-limit').addEventListener('change', () => {
-    try{ localStorage.setItem('daylog_analyze_limit', $('analyze-limit').value); }catch(_){}
-    if(serverState) renderOverview();
-  });
-  $('analyze-retries').addEventListener('change', () => {
-    try{ localStorage.setItem('daylog_analyze_retries', $('analyze-retries').value); }catch(_){}
-  });
+  function getAnalyzeLimit(){
+    const v = ddAnalyzeLimit.getValue();
+    return v === '' ? 100 : Number(v);
+  }
+  function getAnalyzeRetries(){
+    const v = ddAnalyzeRetries.getValue();
+    return v === '' ? 3 : Number(v);
+  }
+
   $('act-analyze').addEventListener('click', async () => {
     const btn = $('act-analyze');
     btn.disabled = true;
     try{
-      const limit = Number($('analyze-limit').value || 100);
-      const max_retries = Number($('analyze-retries').value || 3);
+      const limit = getAnalyzeLimit();
+      const max_retries = getAnalyzeRetries();
       const res = await apiPost('/api/analyze', { action: 'start', limit, max_retries });
       if(res.state) applyPollState(res.state);
       toast(res.message || '已开始批量整理', 'ok');
