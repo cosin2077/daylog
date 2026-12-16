@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daylog 文档 — 安装、架构、CLI 与 Notion 同步指南</title>
+<meta name="description" content="Daylog 官方中英文文档：快速安装、证据驱动架构、CLI 命令手册、本地 Agent 与 Ollama 配置、日晷报告、Notion 多设备同步与隐私安全边界。">
+<link rel="icon" type="image/svg+xml" href="/assets/daylog.svg">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Agent Onboarding">
+<script>(function(){try{var t=localStorage.getItem('daylog_site_theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(_){}})();</script>
+<style>
+:root{
+  --bg:#fbfaf7;
+  --bg-2:#f4f2ec;
+  --nav-bg:rgba(251,250,247,.84);
+  --surface:#ffffff;
+  --surface-hover:#f2efe8;
+  --line:rgba(24,24,22,.085);
+  --line-strong:rgba(24,24,22,.15);
+  --ink:#141615;
+  --ink-2:#464d49;
+  --muted:#737a76;
+  --solar:#b8741e;
+  --solar-soft:rgba(217,145,42,.12);
+  --jade:#235943;
+  --jade-soft:rgba(35,89,67,.10);
+  --code-bg:#111317;
+  --code-ink:#e8ecf2;
+  --inline-code-bg:rgba(24,24,22,.06);
+  --callout-bg:#f7f4ec;
+  --font:-apple-system,BlinkMacSystemFont,"Inter","SF Pro Display","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+[data-theme="dark"]{
+  --bg:#08090a;
+  --bg-2:#0e1014;
+  --nav-bg:rgba(8,9,10,.78);
+  --surface:rgba(255,255,255,.035);
+  --surface-hover:rgba(255,255,255,.065);
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.15);
+  --ink:#f7f8f8;
+  --ink-2:#b4bcc8;
+  --muted:#7d8590;
+  --solar:#f0b95b;
+  --solar-soft:rgba(240,185,91,.13);
+  --jade:#38bd94;
+  --jade-soft:rgba(56,189,148,.13);
+  --code-bg:#050608;
+  --code-ink:#e5e7eb;
+  --inline-code-bg:rgba(255,255,255,.08);
+  --callout-bg:rgba(255,255,255,.03);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;background:var(--bg);line-height:1.68}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* Top Navbar */
+header.nav{
+  position:sticky;top:0;z-index:50;height:58px;
+  background:var(--nav-bg);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);
+  border-bottom:1px solid var(--line);
+}
+.nav-in{
+  max-width:1360px;height:100%;margin:0 auto;padding:0 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+}
+.nav-left{display:flex;align-items:center;gap:16px}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:660;font-size:15px;letter-spacing:-.02em}
+.brand img{width:24px;height:24px;border-radius:6px}
+.crumb-sep{color:var(--muted);font-size:13px}
+.crumb-doc{font-size:13.5px;font-weight:580;color:var(--ink-2)}
+.nav-actions{display:flex;align-items:center;gap:8px}
+.icon-toggle{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  height:30px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:560;color:var(--ink-2);
+  border:1px solid var(--line);background:var(--surface);transition:all .15s;
+}
+.icon-toggle svg{width:14px;height:14px;flex:none}
+.icon-toggle:hover{color:var(--ink);border-color:var(--line-strong);background:var(--surface-hover)}
+.menu-btn{display:none}
+
+/* 3-Column Docs Layout */
+.docs-shell{
+  max-width:1360px;margin:0 auto;
+  display:grid;grid-template-columns:248px minmax(0, 1fr) 216px;
+  gap:0;align-items:start;
+}
+aside.sidebar{
+  position:sticky;top:58px;height:calc(100vh - 58px);overflow-y:auto;
+  padding:26px 18px 36px 24px;border-right:1px solid var(--line);
+}
+.sb-group-title{
+  font-family:var(--mono);font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin:20px 0 8px 10px;
+}
+.sb-group-title:first-child{margin-top:0}
+.sb-list{display:flex;flex-direction:column;gap:2px}
+.sb-link{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--ink-2);
+  text-align:left;width:100%;transition:all .14s;
+}
+.sb-link:hover{color:var(--ink);background:var(--surface-hover)}
+.sb-link.active{
+  color:var(--jade);background:var(--jade-soft);font-weight:620;
+}
+.sb-extra{
+  margin-top:24px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;flex-direction:column;gap:6px;
+}
+.sb-ext-link{
+  padding:6px 10px;border-radius:8px;font-size:12.5px;color:var(--muted);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.sb-ext-link:hover{color:var(--ink);background:var(--surface-hover)}
+
+/* Main Prose */
+main.content{
+  padding:36px 48px 84px;min-width:0;max-width:860px;
+}
+.doc-kicker{
+  font-family:var(--mono);font-size:11.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--solar);margin-bottom:8px;
+}
+.doc-body h1{
+  margin:0 0 12px;font-size:clamp(28px, 3.4vw, 36px);font-weight:700;letter-spacing:-.035em;line-height:1.18;
+}
+.doc-lead{font-size:16px;color:var(--ink-2);margin:0 0 28px;line-height:1.68}
+.doc-body h2{
+  margin:36px 0 12px;padding-top:14px;border-top:1px solid var(--line);
+  font-size:20px;font-weight:660;letter-spacing:-.02em;scroll-margin-top:76px;
+}
+.doc-body h3{margin:22px 0 8px;font-size:16px;font-weight:640;scroll-margin-top:76px}
+.doc-body p{margin:0 0 14px;font-size:14.8px;color:var(--ink-2)}
+.doc-body ul,.doc-body ol{margin:0 0 16px;padding-left:20px;color:var(--ink-2);font-size:14.8px}
+.doc-body li{margin:6px 0}
+.doc-body li strong,.doc-body p strong{color:var(--ink);font-weight:620}
+.doc-body code:not(pre code){
+  font-family:var(--mono);font-size:12.8px;padding:2px 6px;border-radius:5px;
+  background:var(--inline-code-bg);color:var(--ink);
+}
+.doc-body a.ext{color:var(--jade);text-decoration:underline;text-underline-offset:3px}
+.code-wrap{
+  position:relative;margin:14px 0 18px;border-radius:11px;overflow:hidden;
+  background:var(--code-bg);border:1px solid rgba(255,255,255,.08);
+}
+.code-wrap pre{
+  margin:0;padding:15px 18px;overflow-x:auto;
+  font-family:var(--mono);font-size:12.8px;line-height:1.68;color:var(--code-ink);
+}
+.copy-btn{
+  position:absolute;top:8px;right:8px;
+  padding:4px 9px;border-radius:6px;font-size:11.5px;font-weight:560;
+  border:1px solid rgba(255,255,255,.16);background:#1b1f27;color:#cbd5e1;transition:all .15s;
+}
+.copy-btn:hover{color:#fff;border-color:rgba(255,255,255,.32)}
+.copy-btn.done{color:#38bd94;border-color:rgba(56,189,148,.5)}
+
+.callout{
+  margin:18px 0;padding:14px 16px;border-radius:11px;
+  background:var(--callout-bg);border:1px solid var(--line-strong);border-left:3px solid var(--jade);
+  font-size:13.8px;color:var(--ink-2);line-height:1.6;
+}
+.callout.warn{border-left-color:var(--solar)}
+.callout strong{color:var(--ink)}
+
+table.doc-tbl{
+  width:100%;border-collapse:collapse;margin:16px 0 20px;font-size:13.5px;
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;
+}
+.doc-tbl th,.doc-tbl td{
+  padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;
+}
+.doc-tbl th{background:var(--bg-2);color:var(--ink);font-weight:620;font-size:12.5px}
+.doc-tbl td{color:var(--ink-2)}
+.doc-tbl tr:last-child td{border-bottom:0}
+
+/* Prev / Next */
+.pager{
+  margin-top:48px;padding-top:24px;border-top:1px solid var(--line);
+  display:grid;grid-template-columns:1fr 1fr;gap:14px;
+}
+.pager-card{
+  padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
+  text-align:left;transition:all .15s;
+}
+.pager-card:hover{border-color:var(--line-strong);background:var(--surface-hover)}
+.pager-card.next{text-align:right}
+.pager-card small{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px}
+.pager-card strong{font-size:14px;color:var(--ink);font-weight:620}
+
+/* Right TOC */
+aside.toc{
+  position:sticky;top:58px;height:calc(100vh - 58px);overflow-y:auto;
+  padding:28px 20px 36px 14px;
+}
+.toc-title{
+  font-family:var(--mono);font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:10px;
+}
+.toc-list{display:flex;flex-direction:column;gap:6px;border-left:1px solid var(--line);padding-left:12px}
+.toc-link{font-size:12.5px;color:var(--muted);line-height:1.45;transition:color .14s}
+.toc-link:hover{color:var(--ink)}
+
+@media(max-width:1120px){
+  .docs-shell{grid-template-columns:232px minmax(0, 1fr)}
+  aside.toc{display:none}
+  main.content{padding:32px 32px 72px}
+}
+@media(max-width:780px){
+  .docs-shell{grid-template-columns:1fr}
+  .menu-btn{display:inline-flex}
+  aside.sidebar{
+    position:fixed;left:0;top:58px;bottom:0;width:270px;z-index:40;
+    background:var(--bg);border-right:1px solid var(--line-strong);
+    transform:translateX(-100%);transition:transform .2s ease;
+  }
+  aside.sidebar.open{transform:none}
+  main.content{padding:24px 20px 64px}
+  .pager{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-in">
+    <div class="nav-left">
+      <button id="menu-btn" class="icon-toggle menu-btn" type="button" aria-label="导航菜单">☰</button>
+      <a class="brand" href="/">
+        <img src="/assets/daylog.png" alt="Daylog">
+        <span>Daylog</span>
+      </a>
+      <span class="crumb-sep">/</span>
+      <span id="crumb-doc" class="crumb-doc">文档</span>
+    </div>
+    <div class="nav-actions">
+      <a class="icon-toggle" href="/llms.txt" style="font-family:var(--mono)">llms.txt</a>
+      <button id="theme-toggle" class="icon-toggle" type="button" title="切换明暗主题">
+        <svg id="theme-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="theme-ico-sun" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <span id="theme-lbl">暗色</span>
+      </button>
+      <button id="lang-toggle" class="icon-toggle" type="button">EN</button>
+      <a class="icon-toggle" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <aside id="sidebar" class="sidebar" aria-label="文档导航">
+    <div id="sb-nav"></div>
+    <div class="sb-extra">
+      <a class="sb-ext-link" href="/"><span id="sb-home">← 返回官网首页</span></a>
+      <a class="sb-ext-link" href="/llms.txt"><span style="font-family:var(--mono)">/llms.txt</span><span>↗</span></a>
+      <a class="sb-ext-link" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer"><span>Releases (v0.20.1)</span><span>↗</span></a>
+    </div>
+  </aside>
+
+  <main class="content">
+    <article id="doc-article" class="doc-body"></article>
+    <nav id="pager" class="pager" aria-label="上下章节"></nav>
+  </main>
+
+  <aside class="toc" aria-label="本页目录">
+    <div id="toc-title" class="toc-title">本页目录</div>
+    <div id="toc-list" class="toc-list"></div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  const DOCS = [
+    {
+      slug: 'getting-started',
+      group: { zh: '入门指南', en: 'Getting Started' },
+      title: { zh: '快速开始', en: 'Quick Start' },
+      kicker: 'GETTING STARTED',
+      lead: {
+        zh: 'Daylog 是面向 macOS 14+ 与 Windows 10/11 x64 的原生单二进制时间日志工具，30 秒即可完成安装并开始记录。',
+        en: 'Daylog is a single native Go binary for macOS 14+ and Windows 10/11 x64. Install and start your first Solar review in 30 seconds.'
+      },
+      body: {
+        zh: `
+<h2 id="install-agent">方式一：通过 AI Agent 自动安装（推荐）</h2>
+<p>如果你平时使用 <strong>Claude Code</strong>、<strong>Codex</strong> 或 <strong>Hermes</strong>，直接解压自带的 Skill 包即可让 Agent 帮你完成安装、权限引导与日常查询：</p>
+<pre><code>mkdir -p ~/.claude/skills/daylog
+curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
+  | tar -xz -C ~/.claude/skills/daylog --strip-components=1</code></pre>
+<p>然后直接告诉 Agent：<code>「帮我安装并启动 Daylog」</code>。</p>
+
+<h2 id="install-macos">方式二：macOS 14+ 手动安装</h2>
+<p>安装脚本会校验 SHA-256 与固定发布签名证书，安装到 <code>~/Applications/Daylog.app</code> 并软链到 <code>~/.local/bin/daylog</code>：</p>
+<pre><code>curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -o /tmp/daylog-skill.tar.gz
+mkdir -p /tmp/daylog-skill && tar -xzf /tmp/daylog-skill.tar.gz -C /tmp/daylog-skill --strip-components=1
+sh /tmp/daylog-skill/scripts/install-runtime.sh</code></pre>
+<div class="callout"><strong>PATH 提示：</strong>若原生 macOS 提示 <code>command not found: daylog</code>，运行 <code>export PATH="$HOME/.local/bin:$PATH"</code> 并写入 <code>~/.zshrc</code> 即可。</div>
+
+<h2 id="install-windows">方式三：Windows 10/11 x64 手动安装</h2>
+<p>支持 PowerShell 5.1 / 7，使用系统 .NET 校验 RSA 签名后安装到 <code>%LOCALAPPDATA%\\Daylog\\bin\\daylog.exe</code>：</p>
+<pre><code>Invoke-WebRequest https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -OutFile $env:TEMP\\daylog-skill.tar.gz
+mkdir $env:TEMP\\daylog-skill -Force | Out-Null
+tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-components=1
+powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1</code></pre>
+
+<h2 id="first-run">启动记录与打开控制台</h2>
+<pre><code># 启动后台记录（加 --login 开启开机自启）
+daylog start --login
+
+# 打开本机可视化控制台（仅监听 127.0.0.1）
+daylog web
+
+# 生成并打开今日日晷复盘报告
+daylog report</code></pre>
+<p>在无参数的交互式终端里直接运行 <code>daylog</code> 也会打开快捷交互菜单。</p>`,
+        en: `
+<h2 id="install-agent">Option 1: Install via AI Agent (Recommended)</h2>
+<p>If you use <strong>Claude Code</strong>, <strong>Codex</strong>, or <strong>Hermes</strong>, unpack the self-contained skill and ask your agent to install and start Daylog:</p>
+<pre><code>mkdir -p ~/.claude/skills/daylog
+curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
+  | tar -xz -C ~/.claude/skills/daylog --strip-components=1</code></pre>
+<p>Then ask your agent: <code>"Install and start Daylog"</code>.</p>
+
+<h2 id="install-macos">Option 2: macOS 14+ Standalone Installer</h2>
+<p>Verifies SHA-256 and the pinned publisher certificate before installing into <code>~/Applications/Daylog.app</code> and linking <code>~/.local/bin/daylog</code>:</p>
+<pre><code>curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -o /tmp/daylog-skill.tar.gz
+mkdir -p /tmp/daylog-skill && tar -xzf /tmp/daylog-skill.tar.gz -C /tmp/daylog-skill --strip-components=1
+sh /tmp/daylog-skill/scripts/install-runtime.sh</code></pre>
+<div class="callout"><strong>PATH tip:</strong> If macOS reports <code>command not found: daylog</code>, add <code>export PATH="$HOME/.local/bin:$PATH"</code> to your <code>~/.zshrc</code>.</div>
+
+<h2 id="install-windows">Option 3: Windows 10/11 x64 Installer</h2>
+<p>Works on Windows PowerShell 5.1 and PowerShell 7. Verifies the detached RSA-SHA256 signature and installs to <code>%LOCALAPPDATA%\\Daylog\\bin\\daylog.exe</code>:</p>
+<pre><code>Invoke-WebRequest https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -OutFile $env:TEMP\\daylog-skill.tar.gz
+mkdir $env:TEMP\\daylog-skill -Force | Out-Null
+tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-components=1
+powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1</code></pre>
+
+<h2 id="first-run">Start Recording &amp; Open Console</h2>
+<pre><code># Start quiet background capture (--login enables start at login)
+daylog start --login
+
+# Open the loopback-only visual configuration console
+daylog web
+
+# Generate and open today's Solar Chronograph HTML report
+daylog report</code></pre>
+<div class="callout"><strong>Language note:</strong> CLI prose, the Web console, HTML reports, and the built-in vision prompt are currently in Simplified Chinese, while <code>--json</code> outputs and Agent Skills work cleanly in any language.</div>`
+      }
+    },
+    {
+      slug: 'architecture',
+      group: { zh: '核心原理', en: 'Core Concepts' },
+      title: { zh: '工作原理与数据架构', en: 'Architecture & Data Layout' },
+      kicker: 'ARCHITECTURE',
+      lead: {
+        zh: 'Daylog 的核心设计原则是「证据驱动、本地确定性账本、零供应商锁定」——绝不信任大模型捏造的时间戳。',
+        en: 'Daylog is built on three principles: evidence-grounded summaries, a deterministic local observation ledger, and open JSON files with zero vendor lock-in.'
+      },
+      body: {
+        zh: `
+<h2 id="evidence-v2">证据驱动 v2 流水线</h2>
+<ol>
+  <li><strong>低频去重采样</strong>：默认每 30 秒检测一次前台应用与画面指纹变化，只有画面产生实质变动（或达到心跳间隔）才保存一张压缩 JPEG，避免无效存图。</li>
+  <li><strong>自动成段</strong>：默认每 15 分钟（或切换长空闲）自动封存一个批次（Batch），选出 4–8 张代表性关键帧提交给视觉模型。</li>
+  <li><strong>模型只认事实，不编时间</strong>：视觉模型只输出活动标题、摘要、分类和 <code>evidence</code> 截图 ID 列表，严禁编造起止时间。</li>
+  <li><strong>本地确定性估时</strong>：Daylog 根据 <code>observations/*.jsonl</code> 中的连续前台观测与空闲/锁屏事件，确定性计算每项活动的时长，并严格区分连续观察、关键帧插值、邻接推断与未归类时间。</li>
+</ol>
+
+<h2 id="data-layout">本地数据目录（<code>~/.daylog</code>）</h2>
+<table class="doc-tbl">
+  <thead><tr><th>路径</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>config.json</code></td><td>本机配置（权限 <code>0600</code>），修改后通过 IPC 自动热重载到后台进程。</td></tr>
+    <tr><td><code>frames/YYYY-MM-DD/*.jpg</code></td><td>原始去重截图缓存，默认保留 3 天（也可开启整理后即删）。</td></tr>
+    <tr><td><code>observations/YYYY-MM-DD.jsonl</code></td><td>前台应用与活跃/空闲/锁屏状态流，不含窗口标题或按键内容。</td></tr>
+    <tr><td><code>batches/</code></td><td>待整理的证据批次队列。</td></tr>
+    <tr><td><code>reports/YYYYMMDD/&lt;batch&gt;.json</code></td><td>纯客观的结构化活动日记（永远不包含主观专注打分）。</td></tr>
+    <tr><td><code>reports/report.html</code></td><td>离线日晷复盘报告单文件快照。</td></tr>
+    <tr><td><code>integrations/</code></td><td>Notion 加密凭据（<code>credentials.enc</code> + <code>credentials.key</code>）与每日同步索引。</td></tr>
+  </tbody>
+</table>
+
+<h2 id="profiles">三档省电与资源预设</h2>
+<table class="doc-tbl">
+  <thead><tr><th>预设</th><th>最小存图间隔</th><th>成段周期</th><th>单批选图</th><th>日请求上限</th></tr></thead>
+  <tbody>
+    <tr><td><code>balanced</code>（默认）</td><td>90 秒</td><td>15 分钟</td><td>4 / 8 张</td><td>192 次</td></tr>
+    <tr><td><code>battery</code>（更省电）</td><td>120 秒</td><td>30 分钟</td><td>3 / 6 张</td><td>96 次</td></tr>
+    <tr><td><code>detailed</code>（更精细）</td><td>30 秒</td><td>10 分钟</td><td>6 / 12 张</td><td>288 次</td></tr>
+  </tbody>
+</table>`,
+        en: `
+<h2 id="evidence-v2">Evidence-Grounded v2 Pipeline</h2>
+<ol>
+  <li><strong>Deduplicated Low-Frequency Sampling</strong>: Checks foreground app and perceptual frame fingerprints every 30s; saves a compressed JPEG only on meaningful visual changes or heartbeats.</li>
+  <li><strong>Automatic Batching</strong>: Seals batches every 15 minutes (default) and selects 4–8 representative keyframes.</li>
+  <li><strong>Models Return Evidence IDs Only</strong>: Vision models output activity title, summary, category, and <code>evidence</code> frame IDs—never invented timestamps.</li>
+  <li><strong>Deterministic Local Ledger</strong>: Daylog computes all spans and durations locally from <code>observations/*.jsonl</code>, explicitly separating continuous observation, interpolation, bounded inference, and unclassified gaps.</li>
+</ol>
+
+<h2 id="data-layout">Local Data Layout (<code>~/.daylog</code>)</h2>
+<table class="doc-tbl">
+  <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>config.json</code></td><td>Local configuration (<code>0600</code>); live-reloads into the running daemon via IPC.</td></tr>
+    <tr><td><code>frames/YYYY-MM-DD/*.jpg</code></td><td>Deduplicated raw screenshots (3-day default retention, or delete right after analysis).</td></tr>
+    <tr><td><code>observations/YYYY-MM-DD.jsonl</code></td><td>Foreground app and active/idle/lock transitions (zero window titles or keystrokes).</td></tr>
+    <tr><td><code>batches/</code></td><td>Pending screenshot batches awaiting analysis.</td></tr>
+    <tr><td><code>reports/YYYYMMDD/&lt;batch&gt;.json</code></td><td>Objective structured activity reports (never polluted with subjective coaching scores).</td></tr>
+    <tr><td><code>reports/report.html</code></td><td>Self-contained offline Solar Chronograph HTML snapshot.</td></tr>
+    <tr><td><code>integrations/</code></td><td>Portable encrypted Notion credentials (<code>credentials.enc</code> + <code>credentials.key</code>) and sync manifests.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="profiles">Resource &amp; Battery Profiles</h2>
+<table class="doc-tbl">
+  <thead><tr><th>Profile</th><th>Min Save</th><th>Batch Window</th><th>Target / Max Images</th><th>Daily AI Cap</th></tr></thead>
+  <tbody>
+    <tr><td><code>balanced</code> (Default)</td><td>90s</td><td>15 min</td><td>4 / 8</td><td>192</td></tr>
+    <tr><td><code>battery</code></td><td>120s</td><td>30 min</td><td>3 / 6</td><td>96</td></tr>
+    <tr><td><code>detailed</code></td><td>30s</td><td>10 min</td><td>6 / 12</td><td>288</td></tr>
+  </tbody>
+</table>`
+      }
+    },
+    {
+      slug: 'cli-reference',
+      group: { zh: '使用手册', en: 'User Guide' },
+      title: { zh: 'CLI 命令手册', en: 'CLI Reference' },
+      kicker: 'CLI REFERENCE',
+      lead: {
+        zh: '所有查询与控制命令均支持 --json 结构化输出，方便脚本与 AI Agent 集成。',
+        en: 'Every query and control command supports --json output for scripts and AI Agent workflows.'
+      },
+      body: {
+        zh: `
+<h2 id="lifecycle">录制与后台生命周期</h2>
+<pre><code>daylog start [--login]          # 初始化、校验权限并启动后台守护
+daylog stop                     # 完全停止并移除开机自启（不删数据）
+daylog restart                  # 重启后台服务（保留暂停与开机自启设置）
+daylog pause 30m                # 临时暂停录制（支持 15m / 2h 等自然时长）
+daylog resume                   # 立即恢复录制
+daylog status [--json]          # 查看运行状态、队列积压与本地占用
+daylog web [--addr 127.0.0.1:17420] [--no-open]  # 启动本机可视化控制台</code></pre>
+
+<h2 id="query">时间线与复盘报告</h2>
+<pre><code>daylog today [yesterday | -1 | --date YYYY-MM-DD] [--json]
+daylog report [--period day|week|month] [--date YYYY-MM-DD] [--no-images] [--no-open] [--json]
+daylog report --from 2026-12-14T09:00:00+08:00 --to 2026-12-14T18:00:00+08:00 --json
+daylog week / daylog month      # 周报 / 月报快捷入口</code></pre>
+
+<h2 id="analyze">队列与批量整理</h2>
+<pre><code>daylog pending [--limit 10] [--json]
+daylog analyze --all [--limit 100] [--retries 3]   # 批量整理（默认上限 100 段、单段重试 3 次、连续 3 段失败自动熔断）
+daylog analyze --batch &lt;ID&gt; --retry                # 重试指定失败批次
+daylog agents [--json]                             # 检测本机已安装的 Agent CLI</code></pre>
+
+<h2 id="maintenance">隐私擦除、配置、补全与更新</h2>
+<pre><code>daylog forget 15m               # 永久擦除最近 15 分钟截图、批次、日记、诊断日志并同步清理 Notion 索引
+daylog config --profile battery # 切换省电预设（自动热重载）
+daylog update [--check]         # 校验签名并一键更新到最新版
+daylog completion zsh|bash|fish|powershell  # 生成 Shell 自动补全脚本
+daylog doctor [--json]          # 诊断权限、配置与环境健康度</code></pre>`,
+        en: `
+<h2 id="lifecycle">Capture &amp; Daemon Lifecycle</h2>
+<pre><code>daylog start [--login]          # Initialize, verify permission, and start daemon
+daylog stop                     # Stop daemon and remove login startup (keeps all data)
+daylog restart                  # Restart managed daemon (preserves pause &amp; login flags)
+daylog pause 30m                # Temporarily pause capture (supports 15m, 2h, etc.)
+daylog resume                   # Resume immediately
+daylog status [--json]          # Inspect daemon state, pending queue, and disk usage
+daylog web [--addr 127.0.0.1:17420] [--no-open]  # Launch local visual Web console</code></pre>
+
+<h2 id="query">Timeline &amp; Reports</h2>
+<pre><code>daylog today [yesterday | -1 | --date YYYY-MM-DD] [--json]
+daylog report [--period day|week|month] [--date YYYY-MM-DD] [--no-images] [--no-open] [--json]
+daylog report --from 2026-12-14T09:00:00+08:00 --to 2026-12-14T18:00:00+08:00 --json
+daylog week / daylog month      # Quick shortcuts for weekly / monthly reports</code></pre>
+
+<h2 id="analyze">Queue &amp; Batch Analysis</h2>
+<pre><code>daylog pending [--limit 10] [--json]
+daylog analyze --all [--limit 100] [--retries 3]   # Batch analyze (default cap 100, 3 retries/batch, 3-consecutive-failure circuit breaker)
+daylog analyze --batch &lt;ID&gt; --retry                # Retry a specific failed batch
+daylog agents [--json]                             # Detect installed local Agent CLIs</code></pre>
+
+<h2 id="maintenance">Privacy Erase, Config, Completions &amp; Update</h2>
+<pre><code>daylog forget 15m               # Erase last 15m of frames, drafts, batches, reports, logs &amp; Notion manifests
+daylog config --profile battery # Switch resource profile (live-reloads daemon)
+daylog update [--check]         # Signature-verified self-update
+daylog completion zsh|bash|fish|powershell  # Generate shell completions
+daylog doctor [--json]          # Diagnose permissions, config, and environment</code></pre>`
+      }
+    },
+    {
+      slug: 'agents-models',
+      group: { zh: '使用手册', en: 'User Guide' },
+      title: { zh: 'AI 模型与本机 Agent', en: 'AI Models & Local Agents' },
+      kicker: 'AI & AGENTS',
+      lead: {
+        zh: '支持无缝复用本机已登录的 AI CLI、100% 离线的 Ollama / LM Studio 本地模型，以及任意 OpenAI 兼容视觉 API。',
+        en: 'Reuse installed local CLI agents, run 100% offline with Ollama or LM Studio, or plug in any OpenAI-compatible vision API.'
+      },
+      body: {
+        zh: `
+<h2 id="local-agents">本机 CLI Agent（默认零配置）</h2>
+<p>默认自动尝试顺序为 <code>claude → codex → hermes → pi</code>，均在无工具或只读沙箱下运行，防止截图中的文本触发间接提示词注入：</p>
+<ul>
+  <li><strong>默认自动顺序</strong>：<code>claude</code>（<code>--tools ""</code>）、<code>codex</code>（<code>--sandbox read-only</code>）、<code>hermes</code>（<code>--max-turns 1</code>）、<code>pi</code>（<code>--no-tools</code>）。</li>
+  <li><strong>按需手动启用（Opt-in）</strong>：<code>grok</code>（限制 <code>--tools read_file</code>）与 <code>antigravity</code>（<code>agy --sandbox</code>），默认不加入自动顺序，可在 <code>daylog web</code> 或 <code>daylog config --agent</code> 中按需开启。</li>
+</ul>
+<pre><code># 指定单个或自定义顺序
+daylog config --agent claude,hermes
+# 恢复默认自动顺序
+daylog config --agent auto</code></pre>
+
+<h2 id="offline-models">100% 离线本地模型（截图不出本机）</h2>
+<pre><code># 一键切换 Ollama 本地视觉模型
+daylog config --ollama qwen2.5vl:7b
+
+# 一键切换 LM Studio 本地模型
+daylog config --lmstudio &lt;你的视觉模型名&gt;</code></pre>
+
+<h2 id="custom-api">自定义 OpenAI 兼容视觉 API</h2>
+<pre><code>daylog config --endpoint https://api.openai.com/v1/chat/completions --model gpt-4.1-mini
+# 推荐通过标准输入将密钥存入系统凭据库（macOS 钥匙串 / Windows 凭据管理器）
+printf '%s' "$YOUR_KEY" | daylog auth set --stdin</code></pre>
+<div class="callout"><strong>熔断与重试保护：</strong>批量整理默认单次上限 100 段、单段最多重试 3 次（2s→4s→6s 退避），遇到鉴权/额度错误或连续 3 段均失败时自动熔断，避免死循环消耗额度。</div>`,
+        en: `
+<h2 id="local-agents">Local CLI Agents (Zero-Config Default)</h2>
+<p>Default automatic fallback order is <code>claude → codex → hermes → pi</code>. All default adapters run with tools disabled or in read-only sandbox mode to prevent indirect prompt injection from screen content:</p>
+<ul>
+  <li><strong>Default auto order</strong>: <code>claude</code> (<code>--tools ""</code>), <code>codex</code> (<code>--sandbox read-only</code>), <code>hermes</code> (<code>--max-turns 1</code>), <code>pi</code> (<code>--no-tools</code>).</li>
+  <li><strong>Opt-in adapters</strong>: <code>grok</code> (restricted to <code>--tools read_file</code>) and <code>antigravity</code> (<code>agy --sandbox</code>) are excluded from the default order and can be explicitly enabled in <code>daylog web</code> or via <code>daylog config --agent</code>.</li>
+</ul>
+<pre><code># Pin a custom order
+daylog config --agent claude,hermes
+# Return to default automatic order
+daylog config --agent auto</code></pre>
+
+<h2 id="offline-models">100% Offline Vision Models (Zero Network)</h2>
+<pre><code># Switch to local Ollama vision model
+daylog config --ollama qwen2.5vl:7b
+
+# Switch to local LM Studio server
+daylog config --lmstudio &lt;your-vision-model&gt;</code></pre>
+
+<h2 id="custom-api">Custom OpenAI-Compatible Vision API</h2>
+<pre><code>daylog config --endpoint https://api.openai.com/v1/chat/completions --model gpt-4.1-mini
+# Store API key in OS credential store (macOS Keychain / Windows Credential Manager)
+printf '%s' "$YOUR_KEY" | daylog auth set --stdin</code></pre>
+<div class="callout"><strong>Batch Safeguards:</strong> Batch analysis caps each run at 100 batches by default, retries transient failures up to 3 times (2s→4s→6s backoff), and trips a circuit breaker on auth/quota errors or 3 consecutive batch failures.</div>`
+      }
+    },
+    {
+      slug: 'reports',
+      group: { zh: '使用手册', en: 'User Guide' },
+      title: { zh: '日晷复盘与分享卡片', en: 'Solar Reports & Share Cards' },
+      kicker: 'SOLAR REPORTS',
+      lead: {
+        zh: '离线单文件 HTML 报告与 Web 在线实时预览共用「日晷天文台」视觉体系，内置 6 枚工作物种贴图与双模板社交分享卡片。',
+        en: 'Both offline report.html snapshots and live /report previews share the Solar Chronograph UI with 6 illustrated Work Personas and dual-template share cards.'
+      },
+      body: {
+        zh: `
+<h2 id="dial-and-personas">日晷表盘与 6 枚「今日工作物种」</h2>
+<ul>
+  <li><strong>270° 自适应日晷环</strong>：自动缩放到你当天真实活跃时段，悬停或点击任意弧段即可下钻对应任务明细与截图灯箱。</li>
+  <li><strong>6 枚工作物种角色贴图</strong>：根据深耕占比、切换频率、探索深度与黄金时段，自动匹配<strong>心流建筑师、高速多线程捕手、深夜炼丹师、人类路由器、深海潜水员、节奏平衡家</strong>，100% 离线内嵌于二进制中。</li>
+  <li><strong>7 日基线时间管理诊断</strong>：动态在前端展示层计算，不污染底层客观 JSON 记录。</li>
+</ul>
+
+<h2 id="share-cards">双模板 1080px 分享卡片（默认严格脱敏）</h2>
+<p>点击报告顶栏的「分享卡片」或 Hero 区的「晒海报 / 小票」，纯前端 Canvas 离线生成 PNG：</p>
+<ul>
+  <li><strong>日晷海报（Solar Poster）</strong>：角色贴图徽章 + 270° 平头日晷表盘 + 核心数字与小时节奏柱状图。</li>
+  <li><strong>时间小票（Thermal Receipt）</strong>：锯齿复古热敏纸排版 + 居中角色印章 + 等宽分类账单明细 + 特征条形码。</li>
+</ul>
+<div class="callout"><strong>隐私默认保护：</strong>两种模板默认<strong>只包含人格徽章、汇总数字和分类占比</strong>，绝不包含任何事项标题、应用名或截图；如需加入，必须手动打开「包含事项标题 / 包含截图拼贴」开关。</div>`,
+        en: `
+<h2 id="dial-and-personas">Solar Dial &amp; 6 Daily Work Personas</h2>
+<ul>
+  <li><strong>270° Adaptive Solar Dial</strong>: Automatically zooms to your active hours for the day; hover or click any arc to drill down into activity records and the screenshot lightbox.</li>
+  <li><strong>6 Illustrated Persona Stickers</strong>: Embedded offline inside the binary—automatically matches your daily rhythm to <em>Flow Architect</em>, <em>Tab Surfer</em>, <em>Night Alchemist</em>, <em>Human Router</em>, <em>Deep Explorer</em>, or <em>Steady Rhythm</em>.</li>
+  <li><strong>7-Day Focus Coaching</strong>: Computed purely in the presentation layer without mutating raw objective JSON records.</li>
+</ul>
+
+<h2 id="share-cards">Dual-Template 1080px Share Cards (Privacy-Safe by Default)</h2>
+<p>Click <em>Share Card</em> to render a crisp 1080px PNG client-side on Canvas (nothing is ever uploaded):</p>
+<ul>
+  <li><strong>Solar Poster</strong>: Persona medallion + 270° chronograph dial + key metrics &amp; hourly bar chart.</li>
+  <li><strong>Thermal Time Receipt</strong>: Retro serrated receipt paper + centered persona stamp + itemized category ledger + deterministic barcode.</li>
+</ul>
+<div class="callout"><strong>Zero accidental leaks:</strong> Both templates default to aggregate numbers, category ratios, and your persona badge only—no task titles, app names, or screenshots unless you explicitly opt in.</div>`
+      }
+    },
+    {
+      slug: 'notion-sync',
+      group: { zh: '同步与协作', en: 'Integrations' },
+      title: { zh: 'Notion 多设备整点同步', en: 'Notion Multi-Device Sync' },
+      kicker: 'NOTION SYNC',
+      lead: {
+        zh: '支持多台 Mac 与 Windows 电脑共用同一个 Notion 每日数据库，默认每小时整点自动覆盖同步当天最新进展。',
+        en: 'Sync multiple Mac and Windows machines into one shared Notion daily database, defaulting to hourly on-the-hour updates.'
+      },
+      body: {
+        zh: `
+<h2 id="setup">配置步骤</h2>
+<ol>
+  <li>在 Notion 创建 Internal Integration 并获取 Token，在目标父页面右上角 <code>Connections</code> 授权该 Integration。</li>
+  <li>在 <code>daylog web</code> 的「Notion 同步」页填写 Token 与父页面链接，或终端运行 <code>daylog notion setup</code>。</li>
+  <li>多设备共用同一个数据库时，填入已有数据库链接并设置各自的「设备名称」（默认使用本机主机名），Daylog 会自动按时间交叉合并各设备记录，并完整保留你在页底写的「我的备注」。</li>
+</ol>
+
+<h2 id="hourly-schedule">每小时整点默认策略（v0.20.1+）</h2>
+<p>新配置的 Notion 同步默认启用<strong>每小时整点（00:00–23:00）</strong>覆盖同步当天最新记录，并在本地时间 00:00 同步前一天：</p>
+<ul>
+  <li><strong>睡眠/休眠自动跳过</strong>：电脑合盖或关机期间错过的多个整点，唤醒后只合并补传一次最新快照。</li>
+  <li><strong>无变化零请求</strong>：如果该小时没有新整理出活动，内容 Hash 未变，不会调用 Notion API。</li>
+  <li><strong>自由切换</strong>：可在 <code>daylog web</code> 三段式开关或 CLI 随时调整：</li>
+</ul>
+<pre><code>daylog notion schedule --times hourly              # 每小时整点（默认）
+daylog notion schedule --times 12:00,18:00,22:00   # 自定义时间点
+daylog notion schedule --times ""                  # 仅每日午夜 00:00 同步前一天
+daylog notion sync --yes                           # 立即手动同步今天</code></pre>`,
+        en: `
+<h2 id="setup">Setup Steps</h2>
+<ol>
+  <li>Create an Internal Integration in Notion, copy its token, and grant it access to your target parent page via <code>Connections</code>.</li>
+  <li>Configure the token and parent page in <code>daylog web</code> (Notion tab) or run <code>daylog notion setup</code> in a terminal.</li>
+  <li>For multi-device sync, paste the existing shared database URL on each machine and set a distinct device name (defaults to hostname). Daylog merges each device's activities chronologically while preserving your manual notes.</li>
+</ol>
+
+<h2 id="hourly-schedule">Hourly On-the-Hour Default (v0.20.1+)</h2>
+<p>New Notion setups default to <strong>hourly on the hour (00:00–23:00)</strong> for today's live page, plus midnight sync for the previous day:</p>
+<ul>
+  <li><strong>Sleep / hibernation coalescing</strong>: Multiple missed hours while asleep collapse into a single catch-up upload on wake.</li>
+  <li><strong>Hash deduplication</strong>: Zero Notion API calls during hours with no newly analyzed activities.</li>
+  <li><strong>Fully configurable</strong> in <code>daylog web</code> or via CLI:</li>
+</ul>
+<pre><code>daylog notion schedule --times hourly              # Every hour on the hour (default)
+daylog notion schedule --times 12:00,18:00,22:00   # Custom local checkpoints
+daylog notion schedule --times ""                  # Midnight only
+daylog notion sync --yes                           # Push today immediately</code></pre>`
+      }
+    },
+    {
+      slug: 'privacy-security',
+      group: { zh: '安全与信任', en: 'Security' },
+      title: { zh: '隐私保护与安全边界', en: 'Privacy & Security Model' },
+      kicker: 'PRIVACY & SECURITY',
+      lead: {
+        zh: '我们公开说明 Daylog 的每一层隐私防线与已知边界，方便个人用户与安全审计者直接核验。',
+        en: 'Transparent documentation of every privacy guardrail and known trust boundary for users and security reviewers.'
+      },
+      body: {
+        zh: `
+<h2 id="capture-privacy">截图与紧急擦除</h2>
+<ul>
+  <li><strong>默认敏感屏蔽</strong>：内置常见密码管理器（1Password、Bitwarden、KeePassXC、钥匙串等）与无痕/私密浏览器窗口标题黑名单，macOS 端直接通过 <code>SCContentFilter</code> 在系统合成层剔除敏感窗口。</li>
+  <li><strong>前后双重校验</strong>：截图开始前与完成后均校验前台应用，若抓拍瞬间切换到了敏感应用则直接丢弃图像。</li>
+  <li><strong>一键擦除（<code>daylog forget 15m</code>）</strong>：同步删除匹配时间窗内的截图、草稿、待整理批次、已生成日记、诊断日志，清理内存图片缓存，并自动移除 Notion 本地同步索引中的被擦除批次。</li>
+</ul>
+
+<h2 id="web-security">本机控制台（<code>daylog web</code>）安全模型</h2>
+<ul>
+  <li>严格仅绑定本机回环地址（<code>127.0.0.1</code> / <code>localhost</code> / <code>::1</code>），拒绝非回环 <code>Host</code>（防御 DNS Rebinding）。</li>
+  <li>设置 <code>Cross-Origin-Resource-Policy: same-origin</code>、<code>X-Frame-Options: DENY</code> 与严格 CSP；所有写操作 <code>POST</code> 均校验 256-bit 随机 <code>X-Daylog-Token</code> 与回环 <code>Origin</code>。</li>
+  <li>面向单用户个人电脑临时前台使用；共享电脑使用完毕请按 <code>Ctrl+C</code> 退出 <code>daylog web</code>。</li>
+</ul>
+
+<h2 id="signing">发布包签名与更新校验</h2>
+<p>所有官方发行包与 <code>daylog update</code> 均强制校验 SHA-256 摘要与代码仓库内置的固定发布公钥证书（<code>signing-certificate.der</code>），验证通过后才停止旧后台并原子替换。</p>
+<div class="callout warn"><strong>透明声明：</strong>macOS 发布包使用项目固定自签名发布身份（非 Apple Developer ID 公证），Windows 发布包使用独立 RSA-SHA256 签名（非 Microsoft Authenticode）。使用官方安装脚本下载不会触发浏览器隔离标记；若通过浏览器手动下载压缩包，可能会看到系统 Gatekeeper / SmartScreen 提示。</div>`,
+        en: `
+<h2 id="capture-privacy">Capture Privacy &amp; Emergency Erase</h2>
+<ul>
+  <li><strong>Out-of-the-box blocklists</strong>: Excludes common password managers (1Password, Bitwarden, KeePassXC, Keychain) and private-browsing window titles by default. On macOS, <code>SCContentFilter</code> excludes blocked apps at the compositor layer.</li>
+  <li><strong>Pre- &amp; post-capture verification</strong>: Re-checks the foreground app before and after every frame; discards immediately if a blocked app comes into focus.</li>
+  <li><strong>Instant erase (<code>daylog forget 15m</code>)</strong>: Purges matching frames, drafts, pending batches, committed reports, diagnostic logs, in-memory caches, and prunes Notion sync manifests.</li>
+</ul>
+
+<h2 id="web-security">Local Web Console (<code>daylog web</code>) Boundaries</h2>
+<ul>
+  <li>Binds strictly to loopback (<code>127.0.0.1</code> / <code>localhost</code> / <code>::1</code>) and enforces loopback <code>Host</code> validation to mitigate DNS rebinding.</li>
+  <li>Sets <code>Cross-Origin-Resource-Policy: same-origin</code>, <code>X-Frame-Options: DENY</code>, and strict CSP; all state-changing <code>POST</code> requests require a per-session 256-bit <code>X-Daylog-Token</code> and loopback <code>Origin</code>.</li>
+  <li>Designed for single-user personal workstations; stop the foreground <code>daylog web</code> process when done on shared machines.</li>
+</ul>
+
+<h2 id="signing">Release Verification &amp; Signing</h2>
+<p>Installers and <code>daylog update</code> verify both SHA-256 digests and the pinned publisher certificate (<code>signing-certificate.der</code>) before stopping the running daemon and atomically swapping binaries.</p>
+<div class="callout warn"><strong>Honest disclosure:</strong> macOS builds use a pinned self-signed release identity (not Apple Developer ID notarization) and Windows builds use a detached RSA-SHA256 signature (not Microsoft Authenticode). Installing via the official CLI script avoids browser quarantine flags; manual browser downloads from GitHub Releases may prompt Gatekeeper / SmartScreen.</div>`
+      }
+    }
+  ];
+
+  const UI = {
+    zh: { doc:'文档', home:'← 返回官网首页', toc:'本页目录', prev:'上一章', next:'下一章', copy:'复制', copied:'已复制', dark:'暗色', light:'亮色' },
+    en: { doc:'Docs', home:'← Back to Home', toc:'On this page', prev:'Previous', next:'Next', copy:'Copy', copied:'Copied', dark:'Dark', light:'Light' }
+  };
+
+  let lang = (()=>{
+    const q = new URLSearchParams(location.search).get('lang');
+    if(q === 'en' || q === 'zh') return q;
+    try{ const s = localStorage.getItem('daylog_site_lang'); if(s === 'en' || s === 'zh') return s; }catch(_){}
+    return 'zh';
+  })();
+
+  let currentSlug = (()=>{
+    const q = new URLSearchParams(location.search).get('p');
+    if(q && DOCS.some(d => d.slug === q)) return q;
+    const h = location.hash.replace(/^#/, '');
+    if(h && DOCS.some(d => d.slug === h)) return h;
+    return DOCS[0].slug;
+  })();
+
+  function currentTheme(){ return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
+  function applyTheme(t, persist){
+    const theme = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    if(persist){ try{ localStorage.setItem('daylog_site_theme', theme); }catch(_){} }
+    const isDark = theme === 'dark';
+    document.getElementById('theme-ico-moon').style.display = isDark ? 'none' : '';
+    document.getElementById('theme-ico-sun').style.display = isDark ? '' : 'none';
+    document.getElementById('theme-lbl').textContent = isDark ? UI[lang].light : UI[lang].dark;
+  }
+
+  function renderSidebar(){
+    const nav = document.getElementById('sb-nav');
+    nav.replaceChildren();
+    let lastGroup = '';
+    let listEl = null;
+    DOCS.forEach(d => {
+      const g = d.group[lang];
+      if(g !== lastGroup){
+        lastGroup = g;
+        const gt = document.createElement('div');
+        gt.className = 'sb-group-title';
+        gt.textContent = g;
+        nav.appendChild(gt);
+        listEl = document.createElement('div');
+        listEl.className = 'sb-list';
+        nav.appendChild(listEl);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sb-link' + (d.slug === currentSlug ? ' active' : '');
+      btn.textContent = d.title[lang];
+      btn.addEventListener('click', () => {
+        currentSlug = d.slug;
+        const url = new URL(location.href);
+        url.searchParams.set('p', d.slug);
+        url.searchParams.set('lang', lang);
+        url.hash = '';
+        history.pushState(null, '', url.toString());
+        document.getElementById('sidebar').classList.remove('open');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+      listEl.appendChild(btn);
+    });
+  }
+
+  function renderDoc(){
+    const idx = Math.max(0, DOCS.findIndex(d => d.slug === currentSlug));
+    const doc = DOCS[idx];
+    const art = document.getElementById('doc-article');
+    art.innerHTML =
+      '<div class="doc-kicker">' + doc.kicker + '</div>' +
+      '<h1>' + doc.title[lang] + '</h1>' +
+      '<p class="doc-lead">' + doc.lead[lang] + '</p>' +
+      doc.body[lang];
+    document.title = doc.title[lang] + ' — Daylog ' + UI[lang].doc;
+
+    // Wrap <pre> with copy buttons
+    art.querySelectorAll('pre').forEach(pre => {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy-btn';
+      btn.textContent = UI[lang].copy;
+      btn.addEventListener('click', async () => {
+        try{
+          await navigator.clipboard.writeText(pre.textContent);
+          btn.classList.add('done');
+          btn.textContent = UI[lang].copied;
+          setTimeout(() => { btn.classList.remove('done'); btn.textContent = UI[lang].copy; }, 1600);
+        }catch(_){}
+      });
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.append(btn, pre);
+    });
+
+    // Right TOC
+    const toc = document.getElementById('toc-list');
+    toc.replaceChildren();
+    art.querySelectorAll('h2[id]').forEach(h => {
+      const a = document.createElement('a');
+      a.className = 'toc-link';
+      a.href = '#' + h.id;
+      a.textContent = h.textContent;
+      toc.appendChild(a);
+    });
+
+    // Prev / Next pager
+    const pager = document.getElementById('pager');
+    pager.replaceChildren();
+    const prev = DOCS[idx - 1];
+    const next = DOCS[idx + 1];
+    if(prev){
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pager-card';
+      b.innerHTML = '<small>← ' + UI[lang].prev + '</small><strong>' + prev.title[lang] + '</strong>';
+      b.addEventListener('click', () => { currentSlug = prev.slug; updateURL(); renderAll(); window.scrollTo({ top:0, behavior:'instant' }); });
+      pager.appendChild(b);
+    }else{
+      pager.appendChild(document.createElement('div'));
+    }
+    if(next){
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pager-card next';
+      b.innerHTML = '<small>' + UI[lang].next + ' →</small><strong>' + next.title[lang] + '</strong>';
+      b.addEventListener('click', () => { currentSlug = next.slug; updateURL(); renderAll(); window.scrollTo({ top:0, behavior:'instant' }); });
+      pager.appendChild(b);
+    }
+  }
+
+  function updateURL(){
+    const url = new URL(location.href);
+    url.searchParams.set('p', currentSlug);
+    url.searchParams.set('lang', lang);
+    url.hash = '';
+    history.pushState(null, '', url.toString());
+  }
+
+  function renderAll(){
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.getElementById('lang-toggle').textContent = lang === 'zh' ? 'EN' : '中文';
+    document.getElementById('crumb-doc').textContent = UI[lang].doc;
+    document.getElementById('sb-home').textContent = UI[lang].home;
+    document.getElementById('toc-title').textContent = UI[lang].toc;
+    applyTheme(currentTheme(), false);
+    renderSidebar();
+    renderDoc();
+  }
+
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+  });
+  document.getElementById('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    try{ localStorage.setItem('daylog_site_lang', lang); }catch(_){}
+    updateURL();
+    renderAll();
+  });
+  document.getElementById('menu-btn').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.toggle('open');
+  });
+  window.addEventListener('popstate', () => {
+    const sp = new URLSearchParams(location.search);
+    const p = sp.get('p');
+    if(p && DOCS.some(d => d.slug === p)) currentSlug = p;
+    const l = sp.get('lang');
+    if(l === 'zh' || l === 'en') lang = l;
+    renderAll();
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

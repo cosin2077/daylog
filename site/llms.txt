@@ -1,0 +1,61 @@
+# Daylog
+
+> Lightweight, local-first automatic screen activity journal & focus review tool for macOS 14+ and Windows 10/11 x64. Single native Go binary (zero Electron/Python/Node runtime), evidence-grounded v2 summarization, Solar Chronograph HTML reports, collectible Daily Work Personas & Thermal Time Receipts, local Web console, and hourly multi-device Notion daily sync.
+
+- Website: https://daylog.baserun.link
+- Docs: https://daylog.baserun.link/docs/
+- GitHub: https://github.com/cosin2077/daylog
+- Latest Release: https://github.com/cosin2077/daylog/releases/latest
+- License: MIT
+
+## When to Use Daylog
+
+- You want automatic, low-overhead activity logging without continuous video recording, audio capture, or cloud lock-in.
+- You want objective, evidence-backed activity timelines stored as plain JSON/JSONL in `~/.daylog` where LLMs never invent timestamps.
+- You want to reuse existing local CLI agents (`claude`, `codex`, `hermes`, `pi`) or run 100% offline with `Ollama` / `LM Studio`.
+
+## Fastest Installation
+
+### macOS 14+ (Apple Silicon & Intel)
+```sh
+curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -o /tmp/daylog-skill.tar.gz
+mkdir -p /tmp/daylog-skill && tar -xzf /tmp/daylog-skill.tar.gz -C /tmp/daylog-skill --strip-components=1
+sh /tmp/daylog-skill/scripts/install-runtime.sh
+daylog start --login
+```
+
+### Windows 10/11 x64 (PowerShell 5.1 / 7)
+```powershell
+Invoke-WebRequest https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -OutFile $env:TEMP\daylog-skill.tar.gz
+mkdir $env:TEMP\daylog-skill -Force | Out-Null
+tar -xzf $env:TEMP\daylog-skill.tar.gz -C $env:TEMP\daylog-skill --strip-components=1
+powershell -NoProfile -File $env:TEMP\daylog-skill\scripts\install-runtime.ps1
+daylog start --login
+```
+
+### Agent Skill Onboarding (Claude Code / Codex / Hermes)
+Unpack `daylog-skill.tar.gz` into `~/.claude/skills/daylog`, `~/.agents/skills/daylog`, or `~/.hermes/skills/daylog`.
+
+## Core CLI Commands (Use `--json` for Machine Parsing)
+
+- `daylog start [--login]` — Initialize config if needed, request OS permission, start background recorder (`--login` enables startup at login).
+- `daylog stop` / `daylog restart` / `daylog pause 30m` / `daylog resume` — Manage background capture.
+- `daylog status --json` — Runtime status, pending queue count, storage usage, power/idle state.
+- `daylog today [--date YYYY-MM-DD | yesterday] --json` — Read today's evidence-backed activities and pending count.
+- `daylog report [--period day|week|month] [--date YYYY-MM-DD] [--from RFC3339 --to RFC3339] [--no-images] [--no-open] [--json]` — Generate Solar Chronograph HTML report or structured period JSON.
+- `daylog web [--addr 127.0.0.1:17420] [--no-open]` — Launch loopback-only local visual console and live `/report` preview.
+- `daylog pending [--limit N] [--prepare] --json` — Inspect queued screenshot batches.
+- `daylog analyze [--all] [--limit 100] [--retries 3] [--batch ID --retry] [--agent NAME]` — Run batch vision analysis with retries and 3-consecutive-failure circuit breaker.
+- `daylog config [--ollama MODEL | --lmstudio MODEL | --agent auto | --endpoint URL --model MODEL --api-key KEY] [--profile balanced|battery|detailed] [--delete-after-analysis=true]` — Configure AI, privacy, and power budgets (live-reloads running daemon).
+- `daylog forget 15m` — Permanently delete recent frames, drafts, batches, reports, diagnostic logs, and prune Notion sync manifests.
+- `daylog notion setup|status|check|schedule|sync|disable` — Multi-device daily Notion sync (defaults to hourly on the hour `00:00-23:00`; skips when sleeping or unchanged).
+- `daylog update [--check]` — Self-update verified against SHA-256 and pinned publisher certificate.
+
+## Data Layout (`~/.daylog`)
+
+- `config.json` — User configuration (0600).
+- `frames/YYYY-MM-DD/*.jpg` — Raw deduplicated screenshots (retained 3 days by default, or deleted immediately with `delete_after_analysis`).
+- `observations/YYYY-MM-DD.jsonl` — Foreground app & idle/lock state transitions (no window titles or keystrokes).
+- `reports/YYYYMMDD/<batch-id>.json` — Objective evidence-backed activity reports.
+- `reports/report.html` — Offline Solar Chronograph HTML snapshot.
+- `integrations/` — Encrypted portable Notion credentials (`credentials.enc` + `credentials.key`) and per-day sync manifests.

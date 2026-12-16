@@ -436,6 +436,7 @@ footer{
         <a href="#personas" data-i18n="nav_personas">工作物种与卡片</a>
         <a href="#privacy" data-i18n="nav_privacy">本地隐私</a>
         <a href="#install" data-i18n="nav_install">快速安装</a>
+        <a id="nav-docs-link" href="/docs/" data-i18n="nav_docs">文档</a>
       </nav>
       <div class="nav-actions">
         <button id="theme-toggle" class="icon-toggle" type="button" title="切换明暗主题" aria-label="切换明暗主题">
@@ -467,6 +468,7 @@ footer{
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary btn-lg" href="#install" data-i18n="cta_install">30 秒快速安装</a>
+          <a id="hero-docs-link" class="btn btn-lg" href="/docs/" data-i18n="cta_docs">阅读文档</a>
           <a class="btn btn-lg" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
             <span data-i18n="cta_github">查看 GitHub 源码</span>
@@ -661,6 +663,8 @@ footer{
         <span>Daylog · MIT License</span>
       </div>
       <div class="foot-links">
+        <a id="foot-docs-link" href="/docs/" data-i18n="nav_docs">文档</a>
+        <a href="/llms.txt" style="font-family:var(--mono)">llms.txt</a>
         <a href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/cosin2077/daylog/releases" target="_blank" rel="noopener noreferrer">Releases</a>
         <a href="https://github.com/cosin2077/daylog/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
@@ -778,11 +782,11 @@ go build -o daylog ./cmd/daylog
 
   const I18N = {
     zh: {
-      nav_features:'核心特性', nav_personas:'工作物种与卡片', nav_privacy:'本地隐私', nav_install:'快速安装', nav_get:'开始使用',
+      nav_features:'核心特性', nav_personas:'工作物种与卡片', nav_privacy:'本地隐私', nav_install:'快速安装', nav_docs:'文档', nav_get:'开始使用',
       hero_pill:'开源免费 · 日晷复盘、时间小票与 Notion 整点同步 →',
       hero_title:'自动记清时间，<br>像日晷一样复盘每天',
       hero_sub:'专为开发者与知识工作者打造的原生后台时间日志。低频静默采样，用本机 Agent 或 Ollama 离线整理成客观证据链，生成高颜值日晷报告与可分享时间小票。',
-      cta_install:'30 秒快速安装', cta_github:'查看 GitHub 源码',
+      cta_install:'30 秒快速安装', cta_docs:'阅读文档', cta_github:'查看 GitHub 源码',
       meta_bin:'原生 Go 单二进制 · 零 Electron', meta_mit:'MIT 开源协议 · 数据留在 ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'克制地记录客观事实，<br>优雅地看见时间流向',
       bento_desc:'不常驻录屏、不锁死数据、不凭空编造专注分数。Daylog 把复杂工程藏在后台，只把最清晰的时间脉络交给你。',
@@ -810,11 +814,11 @@ go build -o daylog ./cmd/daylog
       copy:'复制', copied:'已复制'
     },
     en: {
-      nav_features:'Features', nav_personas:'Personas & Cards', nav_privacy:'Privacy', nav_install:'Install', nav_get:'Get Started',
+      nav_features:'Features', nav_personas:'Personas & Cards', nav_privacy:'Privacy', nav_install:'Install', nav_docs:'Docs', nav_get:'Get Started',
       hero_pill:'Open Source · Solar Reports, Time Receipts & Hourly Notion Sync →',
       hero_title:'Automatic time journaling,<br>built for calm focus.',
       hero_sub:'A featherlight native activity journal for macOS & Windows. Quietly captures deduplicated snapshots, summarizes them with local CLI agents or offline Ollama, and renders Solar Chronograph reports.',
-      cta_install:'Install in 30s', cta_github:'View on GitHub',
+      cta_install:'Install in 30s', cta_docs:'Read Docs', cta_github:'View on GitHub',
       meta_bin:'Single Native Go Binary · No Electron', meta_mit:'MIT Licensed · Data stays in ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'Objective evidence underneath,<br>effortless clarity on top.',
       bento_desc:'No continuous screen recording, no cloud lock-in, no hallucinated timestamps. Daylog stays invisible in the background and surfaces honest daily rhythm.',
@@ -843,7 +847,10 @@ go build -o daylog ./cmd/daylog
     }
   };
 
-  let lang = 'zh';
+  let lang = (()=>{
+    try{ const s = localStorage.getItem('daylog_site_lang'); if(s === 'en' || s === 'zh') return s; }catch(_){}
+    return 'zh';
+  })();
   let activePersona = 0;
   let activeTab = 'agent';
 
@@ -917,10 +924,16 @@ go build -o daylog ./cmd/daylog
     renderPersonas();
     renderInstall();
     applyTheme(currentTheme(), false);
+    const docHref = '/docs/?lang=' + lang;
+    ['nav-docs-link','hero-docs-link','foot-docs-link'].forEach(id => {
+      const a = document.getElementById(id);
+      if(a) a.href = docHref;
+    });
   }
 
   document.getElementById('lang-toggle').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
+    try{ localStorage.setItem('daylog_site_lang', lang); }catch(_){}
     applyLang();
   });
 
