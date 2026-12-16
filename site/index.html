@@ -517,7 +517,7 @@ footer{
         <div class="agent-bar" aria-label="Agent-First handoff">
           <div class="agent-bar-left">
             <span class="agent-badge">FOR AGENTS</span>
-            <code id="agent-prompt-text" class="agent-prompt" data-i18n="agent_prompt">阅读 https://daylog.baserun.link/llms.txt，帮我安装并启动 Daylog</code>
+            <code id="agent-prompt-text" class="agent-prompt" data-i18n="agent_prompt">请按 https://github.com/cosin2077/daylog 的 README，帮我安装 Daylog 和 skill 并启动</code>
           </div>
           <div class="agent-bar-actions">
             <button id="copy-agent-prompt" class="agent-copy-btn" type="button" data-i18n="agent_copy">复制给 Agent</button>
@@ -748,13 +748,8 @@ footer{
   const INSTALL = {
     zh: {
       agent: {
-        note: '如果你使用 Claude Code、Codex 或 Hermes，直接下载 Skill 包并让 Agent 自动完成本机安装与初始化：',
-        code: `# 下载 Daylog Skill 包并解压到你的 Agent 目录（以 Claude Code 为例）
-mkdir -p ~/.claude/skills/daylog
-curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
-  | tar -xz -C ~/.claude/skills/daylog --strip-components=1
-
-# 然后直接对你的 Agent 说：「帮我安装并启动 Daylog」`
+        note: '使用 Claude Code、Codex 或 Hermes？无需手动敲命令，直接把下面这句话发给你的 Agent，让它阅读 GitHub 文档并自主完成安装与验证：',
+        code: `请按 https://github.com/cosin2077/daylog 的 README，为我安装 Daylog 和当前 Agent 的 skill，启动后台记录并验证安装成功。`
       },
       macos: {
         note: '支持 macOS 14+（Apple Silicon & Intel），无需 Go 或 Python，自带 SHA-256 与签名校验：',
@@ -789,13 +784,8 @@ go build -o daylog ./cmd/daylog
     },
     en: {
       agent: {
-        note: 'Using Claude Code, Codex, or Hermes? Drop the self-contained skill into your skills folder and ask your agent to install Daylog:',
-        code: `# Unpack Daylog skill (example: Claude Code)
-mkdir -p ~/.claude/skills/daylog
-curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
-  | tar -xz -C ~/.claude/skills/daylog --strip-components=1
-
-# Then ask your agent: "Install and start Daylog"`
+        note: 'Using Claude Code, Codex, or Hermes? Skip manual terminal commands—just paste this prompt so your agent reads the GitHub docs and installs Daylog autonomously:',
+        code: `Please follow the README at https://github.com/cosin2077/daylog to install Daylog and the skill for my current agent, start background recording, and verify the installation.`
       },
       macos: {
         note: 'macOS 14+ (Apple Silicon & Intel). Verifies SHA-256 and pinned publisher certificate automatically:',
@@ -837,7 +827,7 @@ go build -o daylog ./cmd/daylog
       hero_title:'自动记清时间，<br>像日晷一样复盘每天',
       hero_sub:'专为开发者与知识工作者打造的原生后台时间日志。低频静默采样，用本机 Agent 或 Ollama 离线整理成客观证据链，生成高颜值日晷报告与可分享时间小票。',
       cta_install:'30 秒快速安装', cta_docs:'阅读文档', cta_github:'查看 GitHub 源码',
-      agent_prompt:'阅读 https://daylog.baserun.link/llms.txt，帮我安装并启动 Daylog',
+      agent_prompt:'请按 https://github.com/cosin2077/daylog 的 README，帮我安装 Daylog 和 skill 并启动',
       agent_copy:'复制给 Agent', agent_copied:'已复制',
       meta_bin:'原生 Go 单二进制 · 零 Electron', meta_mit:'MIT 开源协议 · 数据留在 ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'克制地记录客观事实，<br>优雅地看见时间流向',
@@ -871,7 +861,7 @@ go build -o daylog ./cmd/daylog
       hero_title:'Automatic time journaling,<br>built for calm focus.',
       hero_sub:'A featherlight native activity journal for macOS & Windows. Quietly captures deduplicated snapshots, summarizes them with local CLI agents or offline Ollama, and renders Solar Chronograph reports.',
       cta_install:'Install in 30s', cta_docs:'Read Docs', cta_github:'View on GitHub',
-      agent_prompt:'Read https://daylog.baserun.link/llms.txt and install + start Daylog for me',
+      agent_prompt:'Follow https://github.com/cosin2077/daylog README to install Daylog + skill and start it',
       agent_copy:'Copy Prompt', agent_copied:'Copied',
       meta_bin:'Single Native Go Binary · No Electron', meta_mit:'MIT Licensed · Data stays in ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'Objective evidence underneath,<br>effortless clarity on top.',

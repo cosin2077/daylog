@@ -284,12 +284,10 @@ aside.toc{
       },
       body: {
         zh: `
-<h2 id="install-agent">方式一：通过 AI Agent 自动安装（推荐）</h2>
-<p>如果你平时使用 <strong>Claude Code</strong>、<strong>Codex</strong> 或 <strong>Hermes</strong>，直接解压自带的 Skill 包即可让 Agent 帮你完成安装、权限引导与日常查询：</p>
-<pre><code>mkdir -p ~/.claude/skills/daylog
-curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
-  | tar -xz -C ~/.claude/skills/daylog --strip-components=1</code></pre>
-<p>然后直接告诉 Agent：<code>「帮我安装并启动 Daylog」</code>。</p>
+<h2 id="install-agent">方式一：一句话让 AI Agent 自动安装（推荐）</h2>
+<p>如果你平时使用 <strong>Claude Code</strong>、<strong>Codex</strong>、<strong>Hermes</strong> 或其他支持终端工具的 AI Agent，不需要手动打开终端或猜测 Skill 目录，直接把下面这句话发给你的 Agent 即可：</p>
+<pre><code>请按 https://github.com/cosin2077/daylog 的 README，为我安装 Daylog 和当前 Agent 的 skill，启动后台记录并验证安装成功。</code></pre>
+<p>Agent 会自主阅读仓库文档，识别你的操作系统（macOS / Windows）与自身 Skill 目录（如 <code>~/.claude/skills/daylog</code>、<code>~/.agents/skills/daylog</code>、<code>~/.hermes/skills/daylog</code>），下载校验签名并完成安装。机器可读的完整 JSON 命令契约见 <a href="/llms.txt" target="_blank" rel="noopener noreferrer"><code>/llms.txt</code></a>。</p>
 
 <h2 id="install-macos">方式二：macOS 14+ 手动安装</h2>
 <p>安装脚本会校验 SHA-256 与固定发布签名证书，安装到 <code>~/Applications/Daylog.app</code> 并软链到 <code>~/.local/bin/daylog</code>：</p>
@@ -316,12 +314,10 @@ daylog web
 daylog report</code></pre>
 <p>在无参数的交互式终端里直接运行 <code>daylog</code> 也会打开快捷交互菜单。</p>`,
         en: `
-<h2 id="install-agent">Option 1: Install via AI Agent (Recommended)</h2>
-<p>If you use <strong>Claude Code</strong>, <strong>Codex</strong>, or <strong>Hermes</strong>, unpack the self-contained skill and ask your agent to install and start Daylog:</p>
-<pre><code>mkdir -p ~/.claude/skills/daylog
-curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
-  | tar -xz -C ~/.claude/skills/daylog --strip-components=1</code></pre>
-<p>Then ask your agent: <code>"Install and start Daylog"</code>.</p>
+<h2 id="install-agent">Option 1: Let Your AI Agent Install It (Recommended)</h2>
+<p>If you use <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Hermes</strong>, or any tool-using AI agent, no manual shell commands or skill paths are needed—just send this single prompt to your agent:</p>
+<pre><code>Please follow the README at https://github.com/cosin2077/daylog to install Daylog and the skill for my current agent, start background recording, and verify the installation.</code></pre>
+<p>Your agent will read the repository docs, detect your OS (macOS / Windows) and its own skills folder, verify checksums &amp; signatures, and complete setup autonomously. Full machine-readable CLI JSON contracts are also available at <a href="/llms.txt" target="_blank" rel="noopener noreferrer"><code>/llms.txt</code></a>.</p>
 
 <h2 id="install-macos">Option 2: macOS 14+ Standalone Installer</h2>
 <p>Verifies SHA-256 and the pinned publisher certificate before installing into <code>~/Applications/Daylog.app</code> and linking <code>~/.local/bin/daylog</code>:</p>
