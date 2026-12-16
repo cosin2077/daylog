@@ -672,7 +672,16 @@ daylog notion sync --yes                           # Push today immediately</cod
 
 <h2 id="signing">发布包签名与更新校验</h2>
 <p>所有官方发行包与 <code>daylog update</code> 均强制校验 SHA-256 摘要与代码仓库内置的固定发布公钥证书（<code>signing-certificate.der</code>），验证通过后才停止旧后台并原子替换。</p>
-<div class="callout warn"><strong>透明声明：</strong>macOS 发布包使用项目固定自签名发布身份（非 Apple Developer ID 公证），Windows 发布包使用独立 RSA-SHA256 签名（非 Microsoft Authenticode）。使用官方安装脚本下载不会触发浏览器隔离标记；若通过浏览器手动下载压缩包，可能会看到系统 Gatekeeper / SmartScreen 提示。</div>`,
+<div class="callout warn"><strong>透明声明：</strong>macOS 发布包使用项目固定自签名发布身份（非 Apple Developer ID 公证），Windows 发布包使用独立 RSA-SHA256 签名（非 Microsoft Authenticode）。使用官方安装脚本下载不会触发浏览器隔离标记；若通过浏览器手动下载压缩包，可能会看到系统 Gatekeeper / SmartScreen 提示。</div>
+
+<h2 id="verify">可复现自检命令</h2>
+<p>不需要轻信任何口头承诺——用户与 AI Agent 都可以直接在终端执行以下命令，核验本机版本、权限、脱敏配置与本地报告生成：</p>
+<pre><code>daylog version --json              # 查看当前版本、平台与架构
+daylog doctor --json               # 检查录屏权限、后台状态、视觉 Agent 与 Notion 配置
+daylog config --json               # 核验实际生效的脱敏配置（凭证自动掩码）
+daylog report --no-images --no-open # 生成纯本地脱敏 HTML 报告，不外发、不弹窗
+go test -race ./...                # 源码仓库完整竞态测试套件</code></pre>
+<p>如需供 AI Agent 直接消费的完整 JSON 契约与非交互命令清单，请参阅 <a href="/llms.txt" target="_blank" rel="noopener noreferrer"><code>/llms.txt</code></a>。</p>`,
         en: `
 <h2 id="capture-privacy">Capture Privacy &amp; Emergency Erase</h2>
 <ul>
@@ -690,7 +699,16 @@ daylog notion sync --yes                           # Push today immediately</cod
 
 <h2 id="signing">Release Verification &amp; Signing</h2>
 <p>Installers and <code>daylog update</code> verify both SHA-256 digests and the pinned publisher certificate (<code>signing-certificate.der</code>) before stopping the running daemon and atomically swapping binaries.</p>
-<div class="callout warn"><strong>Honest disclosure:</strong> macOS builds use a pinned self-signed release identity (not Apple Developer ID notarization) and Windows builds use a detached RSA-SHA256 signature (not Microsoft Authenticode). Installing via the official CLI script avoids browser quarantine flags; manual browser downloads from GitHub Releases may prompt Gatekeeper / SmartScreen.</div>`
+<div class="callout warn"><strong>Honest disclosure:</strong> macOS builds use a pinned self-signed release identity (not Apple Developer ID notarization) and Windows builds use a detached RSA-SHA256 signature (not Microsoft Authenticode). Installing via the official CLI script avoids browser quarantine flags; manual browser downloads from GitHub Releases may prompt Gatekeeper / SmartScreen.</div>
+
+<h2 id="verify">Reproducible Verification</h2>
+<p>Every security and privacy claim can be verified directly by humans or AI agents in seconds:</p>
+<pre><code>daylog version --json              # Inspect installed binary version, OS, and arch
+daylog doctor --json               # Verify capture permission, daemon, vision agent &amp; Notion
+daylog config --json               # Inspect effective config (credentials masked)
+daylog report --no-images --no-open # Generate local-only report with zero image embeds
+go test -race ./...                # Run full race-detector test suite from source</code></pre>
+<p>For the complete machine-readable JSON output contracts and non-interactive agent playbook, see <a href="/llms.txt" target="_blank" rel="noopener noreferrer"><code>/llms.txt</code></a>.</p>`
       }
     }
   ];

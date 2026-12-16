@@ -193,6 +193,43 @@ header.nav{
 .hero-cta{
   margin-top:34px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
 }
+.agent-bar{
+  margin:20px auto 0;max-width:820px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 10px 8px 12px;border-radius:12px;
+  border:1px solid var(--line-strong);
+  background:var(--surface);
+  box-shadow:var(--card-shadow);
+  text-align:left;
+}
+.agent-bar-left{
+  display:flex;align-items:center;gap:10px;min-width:0;flex:1;
+}
+.agent-badge{
+  flex:none;padding:3px 8px;border-radius:6px;
+  font-family:var(--mono);font-size:10.5px;font-weight:650;letter-spacing:.06em;
+  background:var(--jade-soft);color:var(--jade);
+}
+.agent-prompt{
+  font-family:var(--mono);font-size:12.5px;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+.agent-bar-actions{display:flex;align-items:center;gap:6px;flex:none}
+.agent-copy-btn{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:5px 11px;border-radius:8px;font-size:12px;font-weight:600;
+  border:1px solid var(--line-strong);background:var(--pri-bg);color:var(--pri-ink);
+  transition:all .15s;white-space:nowrap;
+}
+.agent-copy-btn:hover{background:var(--pri-bg-hover)}
+.agent-copy-btn.done{background:var(--jade);color:#fff;border-color:transparent}
+.agent-llms-link{
+  display:inline-flex;align-items:center;
+  padding:5px 9px;border-radius:8px;font-family:var(--mono);font-size:11.5px;font-weight:560;
+  color:var(--muted);border:1px solid var(--line);background:var(--mini-bg);
+  transition:all .15s;white-space:nowrap;
+}
+.agent-llms-link:hover{color:var(--ink);border-color:var(--line-strong);background:var(--surface-hover)}
 .hero-meta{
   margin-top:20px;display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;
   font-size:12.5px;color:var(--muted);
@@ -417,6 +454,9 @@ footer{
   .persona-stage{flex-direction:column;text-align:center}
   .pipe{grid-template-columns:1fr;gap:6px}
   .pipe-arr{transform:rotate(90deg);text-align:center}
+  .agent-bar{flex-direction:column;align-items:stretch;padding:10px 12px;gap:8px}
+  .agent-prompt{white-space:normal;word-break:break-word;font-size:12px}
+  .agent-bar-actions{justify-content:flex-end}
 }
 </style>
 </head>
@@ -473,6 +513,16 @@ footer{
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
             <span data-i18n="cta_github">查看 GitHub 源码</span>
           </a>
+        </div>
+        <div class="agent-bar" aria-label="Agent-First handoff">
+          <div class="agent-bar-left">
+            <span class="agent-badge">FOR AGENTS</span>
+            <code id="agent-prompt-text" class="agent-prompt" data-i18n="agent_prompt">阅读 https://daylog.baserun.link/llms.txt，帮我安装并启动 Daylog</code>
+          </div>
+          <div class="agent-bar-actions">
+            <button id="copy-agent-prompt" class="agent-copy-btn" type="button" data-i18n="agent_copy">复制给 Agent</button>
+            <a class="agent-llms-link" href="/llms.txt" target="_blank" rel="noopener noreferrer">/llms.txt</a>
+          </div>
         </div>
         <div class="hero-meta">
           <span><i class="dot-g"></i>macOS 14+ &amp; Windows 10/11 x64</span>
@@ -787,6 +837,8 @@ go build -o daylog ./cmd/daylog
       hero_title:'自动记清时间，<br>像日晷一样复盘每天',
       hero_sub:'专为开发者与知识工作者打造的原生后台时间日志。低频静默采样，用本机 Agent 或 Ollama 离线整理成客观证据链，生成高颜值日晷报告与可分享时间小票。',
       cta_install:'30 秒快速安装', cta_docs:'阅读文档', cta_github:'查看 GitHub 源码',
+      agent_prompt:'阅读 https://daylog.baserun.link/llms.txt，帮我安装并启动 Daylog',
+      agent_copy:'复制给 Agent', agent_copied:'已复制',
       meta_bin:'原生 Go 单二进制 · 零 Electron', meta_mit:'MIT 开源协议 · 数据留在 ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'克制地记录客观事实，<br>优雅地看见时间流向',
       bento_desc:'不常驻录屏、不锁死数据、不凭空编造专注分数。Daylog 把复杂工程藏在后台，只把最清晰的时间脉络交给你。',
@@ -819,6 +871,8 @@ go build -o daylog ./cmd/daylog
       hero_title:'Automatic time journaling,<br>built for calm focus.',
       hero_sub:'A featherlight native activity journal for macOS & Windows. Quietly captures deduplicated snapshots, summarizes them with local CLI agents or offline Ollama, and renders Solar Chronograph reports.',
       cta_install:'Install in 30s', cta_docs:'Read Docs', cta_github:'View on GitHub',
+      agent_prompt:'Read https://daylog.baserun.link/llms.txt and install + start Daylog for me',
+      agent_copy:'Copy Prompt', agent_copied:'Copied',
       meta_bin:'Single Native Go Binary · No Electron', meta_mit:'MIT Licensed · Data stays in ~/.daylog',
       bento_eye:'Built for clarity', bento_title:'Objective evidence underneath,<br>effortless clarity on top.',
       bento_desc:'No continuous screen recording, no cloud lock-in, no hallucinated timestamps. Daylog stays invisible in the background and surfaces honest daily rhythm.',
@@ -949,6 +1003,17 @@ go build -o daylog ./cmd/daylog
       btn.classList.add('done');
       btn.textContent = I18N[lang].copied;
       setTimeout(() => { btn.classList.remove('done'); btn.textContent = I18N[lang].copy; }, 1800);
+    }catch(_){}
+  });
+
+  document.getElementById('copy-agent-prompt').addEventListener('click', async () => {
+    const text = document.getElementById('agent-prompt-text').textContent;
+    const btn = document.getElementById('copy-agent-prompt');
+    try{
+      await navigator.clipboard.writeText(text);
+      btn.classList.add('done');
+      btn.textContent = I18N[lang].agent_copied;
+      setTimeout(() => { btn.classList.remove('done'); btn.textContent = I18N[lang].agent_copy; }, 1800);
     }catch(_){}
   });
 
