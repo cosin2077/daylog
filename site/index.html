@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daylog — 轻量级自动时间记录与日晷复盘工具</title>
+<meta name="description" content="Daylog 是一款面向 macOS 与 Windows 的轻量级开源自动时间记录与科学复盘工具。低频采样、本机 Agent / Ollama 离线整理、日晷复盘报告、时间小票分享与多设备 Notion 同步。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://daylog.baserun.link/">
+<meta property="og:title" content="Daylog — 自动记清时间，像日晷一样复盘每天">
+<meta property="og:description" content="原生 Go 单二进制 · 100% 本地隐私优先 · 日晷复盘与时间小票 · 多设备 Notion 整点同步">
+<meta property="og:image" content="https://daylog.baserun.link/assets/report-hero.webp">
+<link rel="icon" type="image/svg+xml" href="/assets/daylog.svg">
+<link rel="apple-touch-icon" href="/assets/daylog.png">
+<style>
+:root{
+  --bg:#08090a;
+  --bg-2:#0d0f12;
+  --surface:rgba(255,255,255,.03);
+  --surface-hover:rgba(255,255,255,.055);
+  --surface-solid:#101216;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.15);
+  --ink:#f7f8f8;
+  --ink-2:#b4bcc8;
+  --muted:#7d8590;
+  --solar:#f0b95b;
+  --solar-soft:rgba(240,185,91,.13);
+  --jade:#38bd94;
+  --jade-soft:rgba(56,189,148,.13);
+  --font:-apple-system,BlinkMacSystemFont,"Inter","SF Pro Display","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --max:1120px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{margin:0;min-height:100vh;background:var(--bg);overflow-x:hidden;line-height:1.6}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+img{display:block;max-width:100%}
+
+/* Subtle Linear ambient grid & top light beam */
+.ambient{
+  position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse 68% 42% at 50% -8%, rgba(240,185,91,.13), transparent 72%),
+    radial-gradient(ellipse 46% 32% at 78% 12%, rgba(56,189,148,.09), transparent 70%);
+}
+.grid-bg{
+  position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    linear-gradient(to right, rgba(255,255,255,.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size:72px 72px;
+  mask-image:radial-gradient(ellipse 85% 55% at 50% 0%, #000 18%, transparent 82%);
+  -webkit-mask-image:radial-gradient(ellipse 85% 55% at 50% 0%, #000 18%, transparent 82%);
+}
+
+.page{position:relative;z-index:1}
+.wrap{width:100%;max-width:var(--max);margin:0 auto;padding:0 24px}
+
+/* Sticky Linear Navbar */
+header.nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(8,9,10,.72);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  border-bottom:1px solid var(--line);
+}
+.nav-in{
+  height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;
+}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:650;font-size:15px;letter-spacing:-.02em}
+.brand img{width:26px;height:26px;border-radius:7px}
+.nav-links{display:flex;align-items:center;gap:26px;font-size:13.5px;color:var(--ink-2)}
+.nav-links a{transition:color .15s}
+.nav-links a:hover{color:var(--ink)}
+.nav-actions{display:flex;align-items:center;gap:10px}
+.lang-btn{
+  padding:5px 10px;border-radius:8px;font-size:12px;font-weight:550;color:var(--ink-2);
+  border:1px solid var(--line);background:var(--surface);transition:all .15s;
+}
+.lang-btn:hover{color:var(--ink);border-color:var(--line-strong);background:var(--surface-hover)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 15px;border-radius:9px;font-size:13.5px;font-weight:580;letter-spacing:-.01em;
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+  transition:all .16s ease;white-space:nowrap;
+}
+.btn:hover{background:var(--surface-hover);border-color:rgba(255,255,255,.24)}
+.btn-primary{
+  background:linear-gradient(180deg, #ffffff 0%, #e4e7ec 100%);
+  color:#08090a;border-color:transparent;font-weight:640;
+  box-shadow:0 1px 2px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.15) inset;
+}
+.btn-primary:hover{
+  background:linear-gradient(180deg, #ffffff 0%, #f3f4f6 100%);
+  transform:translateY(-1px);box-shadow:0 8px 24px rgba(255,255,255,.14);
+}
+.btn-lg{padding:11px 20px;font-size:14.5px;border-radius:10px}
+.btn-sm{padding:6px 12px;font-size:12.5px;border-radius:8px}
+.btn svg{width:15px;height:15px;flex:none}
+
+/* Hero */
+.hero{padding:92px 0 64px;text-align:center}
+.pill-link{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:5px 13px 5px 8px;border-radius:999px;
+  border:1px solid var(--line-strong);background:rgba(255,255,255,.035);
+  font-size:12.5px;color:var(--ink-2);margin-bottom:26px;
+  transition:all .18s;
+}
+.pill-link:hover{border-color:rgba(240,185,91,.45);background:rgba(240,185,91,.08);color:var(--ink)}
+.pill-ver{
+  padding:2px 8px;border-radius:999px;font-family:var(--mono);font-size:11px;font-weight:650;
+  background:var(--solar-soft);color:var(--solar);
+}
+.hero h1{
+  margin:0 auto;max-width:820px;
+  font-size:clamp(38px, 6.2vw, 68px);font-weight:680;line-height:1.08;letter-spacing:-.04em;
+  background:linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #9ca3af 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero-sub{
+  margin:22px auto 0;max-width:610px;
+  font-size:clamp(15.5px, 1.9vw, 18.5px);color:var(--ink-2);line-height:1.65;font-weight:420;
+}
+.hero-cta{
+  margin-top:34px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
+}
+.hero-meta{
+  margin-top:20px;display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;
+  font-size:12.5px;color:var(--muted);
+}
+.hero-meta span{display:inline-flex;align-items:center;gap:6px}
+.dot-g{width:6px;height:6px;border-radius:50%;background:var(--jade);box-shadow:0 0 8px var(--jade)}
+
+/* Linear Product Window Frame */
+.stage{margin-top:60px;position:relative}
+.stage::before{
+  content:"";position:absolute;inset:-24px 6% auto;height:220px;z-index:-1;
+  background:radial-gradient(ellipse at center, rgba(240,185,91,.2), rgba(56,189,148,.1) 45%, transparent 72%);
+  filter:blur(36px);
+}
+.window{
+  border-radius:16px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.12);
+  background:#0c0e12;
+  box-shadow:0 36px 90px -20px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.04) inset;
+}
+.win-bar{
+  height:38px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;
+  background:rgba(255,255,255,.025);border-bottom:1px solid var(--line);
+}
+.win-dots{display:flex;gap:7px}
+.win-dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.14);display:block}
+.win-url{
+  font-family:var(--mono);font-size:11.5px;color:var(--muted);
+  padding:3px 12px;border-radius:6px;background:rgba(255,255,255,.03);border:1px solid var(--line);
+}
+.win-img-wrap{position:relative;overflow:hidden}
+.win-img-wrap img{width:100%;height:auto;display:block}
+.win-img-wrap::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:80px;pointer-events:none;
+  background:linear-gradient(to top, rgba(8,9,10,.65), transparent);
+}
+
+/* Section Headers */
+section.sec{padding:96px 0 0}
+.sec-eye{
+  display:inline-flex;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--solar);margin-bottom:12px;
+}
+.sec-title{
+  margin:0;font-size:clamp(28px, 4vw, 42px);font-weight:670;letter-spacing:-.035em;line-height:1.15;
+  max-width:680px;
+}
+.sec-desc{margin:14px 0 0;font-size:16px;color:var(--ink-2);max-width:600px;line-height:1.65}
+
+/* Linear Bento Grid */
+.bento{
+  margin-top:44px;display:grid;grid-template-columns:repeat(12, minmax(0, 1fr));gap:16px;
+}
+.card{
+  position:relative;overflow:hidden;border-radius:16px;
+  border:1px solid var(--line);
+  background:linear-gradient(180deg, rgba(255,255,255,.035) 0%, rgba(255,255,255,.015) 100%);
+  padding:28px;display:flex;flex-direction:column;justify-content:space-between;gap:20px;
+  transition:border-color .2s, background .2s;
+}
+.card:hover{
+  border-color:rgba(255,255,255,.16);
+  background:linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.02) 100%);
+}
+.span-7{grid-column:span 7}
+.span-5{grid-column:span 5}
+.span-6{grid-column:span 6}
+.span-4{grid-column:span 4}
+.card-kicker{
+  font-family:var(--mono);font-size:11.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;
+  margin-bottom:8px;display:block;
+}
+.card h3{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.3}
+.card p{margin:8px 0 0;font-size:14px;color:var(--ink-2);line-height:1.62}
+
+/* Interactive Persona Showcase inside Bento */
+.persona-deck{
+  display:flex;flex-direction:column;gap:14px;
+}
+.persona-stage{
+  display:flex;align-items:center;gap:16px;padding:16px;border-radius:14px;
+  border:1px solid rgba(240,185,91,.24);
+  background:linear-gradient(135deg, rgba(240,185,91,.07), rgba(56,189,148,.04));
+}
+.persona-stage-img{
+  width:76px;height:76px;border-radius:50%;flex:none;
+  border:2px solid var(--solar);object-fit:cover;background:#f7f3e8;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+.persona-stage-stamp{
+  font-family:var(--mono);font-size:10.5px;font-weight:650;letter-spacing:.08em;
+  color:var(--solar);padding:2px 8px;border-radius:999px;background:var(--solar-soft);
+  display:inline-block;margin-bottom:4px;
+}
+.persona-stage-name{font-size:19px;font-weight:700;letter-spacing:-.02em}
+.persona-stage-quote{font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.45}
+.persona-picker{display:grid;grid-template-columns:repeat(6, minmax(0, 1fr));gap:8px}
+.p-chip{
+  padding:8px 4px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+  display:flex;flex-direction:column;align-items:center;gap:6px;transition:all .16s;
+}
+.p-chip img{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#f7f3e8;opacity:.75;transition:all .16s}
+.p-chip span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.p-chip:hover{border-color:var(--line-strong);background:var(--surface-hover)}
+.p-chip:hover img{opacity:1}
+.p-chip.active{border-color:var(--solar);background:rgba(240,185,91,.1)}
+.p-chip.active img{opacity:1;transform:scale(1.05);box-shadow:0 0 0 2px var(--solar)}
+.p-chip.active span{color:var(--ink);font-weight:600}
+
+/* Dual Share Cards Visual */
+.share-fan{
+  position:relative;height:270px;display:flex;align-items:center;justify-content:center;gap:14px;
+  padding-top:8px;
+}
+.share-shot{
+  width:46%;max-width:210px;border-radius:12px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 20px 50px rgba(0,0,0,.7);
+  transition:transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s;
+}
+.share-shot.left{transform:rotate(-3.5deg) translateY(6px)}
+.share-shot.right{transform:rotate(3.5deg) translateY(-4px)}
+.card:hover .share-shot.left{transform:rotate(-5deg) translateY(-2px)}
+.card:hover .share-shot.right{transform:rotate(5deg) translateY(-10px)}
+
+/* Evidence pipeline mini-visual */
+.pipe{
+  display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:8px;
+  padding:14px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line);
+}
+.pipe-node{
+  padding:10px 8px;border-radius:9px;background:var(--surface);border:1px solid var(--line);text-align:center;
+}
+.pipe-node b{display:block;font-size:12.5px;color:var(--ink);font-weight:620}
+.pipe-node small{display:block;font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--mono)}
+.pipe-arr{color:var(--solar);font-family:var(--mono);font-size:14px}
+
+/* Privacy / Feature list inside cards */
+.mini-list{display:flex;flex-direction:column;gap:8px}
+.mini-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--line);
+  font-size:13px;color:var(--ink-2);
+}
+.mini-tag{
+  font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:6px;
+  background:var(--jade-soft);color:var(--jade);white-space:nowrap;
+}
+.mini-tag.solar{background:var(--solar-soft);color:var(--solar)}
+
+/* Agent badges */
+.agent-pills{display:flex;flex-wrap:wrap;gap:7px}
+.agent-pill{
+  padding:5px 10px;border-radius:8px;font-family:var(--mono);font-size:12px;
+  border:1px solid var(--line);background:rgba(255,255,255,.025);color:var(--ink-2);
+}
+.agent-pill.hi{border-color:rgba(56,189,148,.35);color:var(--jade);background:var(--jade-soft)}
+
+/* Install Section */
+.install-box{
+  margin-top:40px;border-radius:16px;border:1px solid var(--line-strong);
+  background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.015));
+  overflow:hidden;
+}
+.install-tabs{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02);
+}
+.itab-group{display:flex;gap:4px;flex-wrap:wrap}
+.itab{
+  padding:6px 12px;border-radius:8px;font-size:13px;font-weight:560;color:var(--ink-2);
+  transition:all .15s;
+}
+.itab:hover{color:var(--ink);background:var(--surface)}
+.itab.active{color:var(--ink);background:rgba(255,255,255,.1);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.install-body{padding:22px 24px}
+.install-note{font-size:13.5px;color:var(--ink-2);margin:0 0 14px;line-height:1.6}
+.code-block{
+  position:relative;padding:16px 18px;border-radius:12px;
+  background:#050608;border:1px solid var(--line);
+  font-family:var(--mono);font-size:13px;line-height:1.7;color:#e5e7eb;
+  overflow-x:auto;white-space:pre;
+}
+.copy-btn{
+  position:absolute;top:10px;right:10px;
+  padding:5px 10px;border-radius:7px;font-family:var(--font);font-size:12px;font-weight:560;
+  border:1px solid var(--line-strong);background:#12141a;color:var(--ink-2);transition:all .15s;
+}
+.copy-btn:hover{color:var(--ink);border-color:rgba(255,255,255,.28)}
+.copy-btn.done{color:var(--jade);border-color:rgba(56,189,148,.45)}
+
+/* Bottom CTA */
+.cta-band{
+  margin-top:96px;padding:56px 32px;border-radius:20px;text-align:center;
+  border:1px solid var(--line-strong);
+  background:
+    radial-gradient(ellipse 70% 80% at 50% 0%, rgba(240,185,91,.12), transparent 70%),
+    linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.01));
+}
+.cta-band h2{margin:0;font-size:clamp(26px, 3.6vw, 38px);font-weight:670;letter-spacing:-.03em}
+.cta-band p{margin:12px auto 28px;max-width:520px;font-size:15.5px;color:var(--ink-2)}
+
+/* Footer */
+footer{
+  margin-top:84px;padding:32px 0 48px;border-top:1px solid var(--line);
+  font-size:13px;color:var(--muted);
+}
+.foot-in{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.foot-links{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.foot-links a:hover{color:var(--ink)}
+
+@media(max-width:920px){
+  .span-7,.span-5,.span-6,.span-4{grid-column:span 12}
+  .nav-links{display:none}
+  .persona-picker{grid-template-columns:repeat(3, minmax(0, 1fr))}
+}
+@media(max-width:560px){
+  .hero{padding:60px 0 40px}
+  section.sec{padding-top:68px}
+  .card{padding:20px}
+  .persona-stage{flex-direction:column;text-align:center}
+  .pipe{grid-template-columns:1fr;gap:6px}
+  .pipe-arr{transform:rotate(90deg);text-align:center}
+}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<div class="page">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#top">
+        <img src="/assets/daylog.png" alt="Daylog">
+        <span>Daylog</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#features" data-i18n="nav_features">核心特性</a>
+        <a href="#personas" data-i18n="nav_personas">工作物种与卡片</a>
+        <a href="#privacy" data-i18n="nav_privacy">本地隐私</a>
+        <a href="#install" data-i18n="nav_install">快速安装</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="lang-toggle" class="lang-btn" type="button" title="Switch Language">EN</button>
+        <a class="btn btn-sm" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn btn-primary btn-sm" href="#install" data-i18n="nav_get">开始使用</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap">
+        <a class="pill-link" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer">
+          <span class="pill-ver">v0.20.1</span>
+          <span data-i18n="hero_pill">开源免费 · 日晷复盘、时间小票与 Notion 整点同步 →</span>
+        </a>
+        <h1 data-i18n="hero_title">自动记清时间，<br>像日晷一样复盘每天</h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          专为开发者与知识工作者打造的原生后台时间日志。低频静默采样，用本机 Agent 或 Ollama 离线整理成客观证据链，生成高颜值日晷报告与可分享时间小票。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#install" data-i18n="cta_install">30 秒快速安装</a>
+          <a class="btn btn-lg" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+            <span data-i18n="cta_github">查看 GitHub 源码</span>
+          </a>
+        </div>
+        <div class="hero-meta">
+          <span><i class="dot-g"></i>macOS 14+ &amp; Windows 10/11 x64</span>
+          <span data-i18n="meta_bin">原生 Go 单二进制 · 零 Electron</span>
+          <span data-i18n="meta_mit">MIT 开源协议 · 数据留在 ~/.daylog</span>
+        </div>
+
+        <div class="stage">
+          <div class="window">
+            <div class="win-bar">
+              <div class="win-dots"><i></i><i></i><i></i></div>
+              <div class="win-url">daylog report · Solar Chronograph</div>
+              <div style="width:44px"></div>
+            </div>
+            <div class="win-img-wrap">
+              <img src="/assets/report-hero.webp" alt="Daylog 日晷复盘报告界面">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Features -->
+    <section id="features" class="sec">
+      <div class="wrap">
+        <div class="sec-eye" data-i18n="bento_eye">Built for clarity</div>
+        <h2 class="sec-title" data-i18n="bento_title">克制地记录客观事实，<br>优雅地看见时间流向</h2>
+        <p class="sec-desc" data-i18n="bento_desc">
+          不常驻录屏、不锁死数据、不凭空编造专注分数。Daylog 把复杂工程藏在后台，只把最清晰的时间脉络交给你。
+        </p>
+
+        <div class="bento">
+          <!-- Card 1: Interactive 6 Personas -->
+          <div id="personas" class="card span-7">
+            <div>
+              <span class="card-kicker" data-i18n="c1_kicker">Daily Work Personas</span>
+              <h3 data-i18n="c1_title">6 枚「今日工作物种」贴图徽章</h3>
+              <p data-i18n="c1_desc">基于客观专注节奏、深耕占比、切换频率与黄金时段，自动为你匹配当日物种徽章与脱敏金句。点击下方贴图预览全部 6 种角色：</p>
+            </div>
+            <div class="persona-deck">
+              <div class="persona-stage">
+                <img id="ps-img" class="persona-stage-img" src="/assets/personas/architect.jpg" alt="心流建筑师">
+                <div>
+                  <span id="ps-stamp" class="persona-stage-stamp">FLOW ARCHITECT</span>
+                  <div id="ps-name" class="persona-stage-name">心流建筑师</div>
+                  <div id="ps-quote" class="persona-stage-quote">深度产出占 55%，最长连续沉浸 33 分 · 高峰 12:00–13:00</div>
+                </div>
+              </div>
+              <div class="persona-picker" id="persona-picker"></div>
+            </div>
+          </div>
+
+          <!-- Card 2: Dual Share Cards -->
+          <div class="card span-5">
+            <div>
+              <span class="card-kicker" data-i18n="c2_kicker">Shareable Artifacts</span>
+              <h3 data-i18n="c2_title">日晷海报 &amp; 复古时间小票</h3>
+              <p data-i18n="c2_desc">纯前端 Canvas 一键导出 1080px 高清长图。默认零事项标题、零应用名、零截图外泄，发朋友圈、X 或即刻体面又安心。</p>
+            </div>
+            <div class="share-fan">
+              <div class="share-shot left"><img src="/assets/share-poster.webp" alt="日晷海报分享卡片"></div>
+              <div class="share-shot right"><img src="/assets/share-receipt.webp" alt="时间小票分享卡片"></div>
+            </div>
+          </div>
+
+          <!-- Card 3: Evidence Grounded -->
+          <div class="card span-6">
+            <div>
+              <span class="card-kicker" data-i18n="c3_kicker">Evidence-Grounded v2</span>
+              <h3 data-i18n="c3_title">拒绝大模型编造时间戳</h3>
+              <p data-i18n="c3_desc">模型只负责看图辨认活动并返回截图 ID；所有起止与工时均由本地观测账本确定性推导，严格区分连续观察、插值与留白。</p>
+            </div>
+            <div class="pipe">
+              <div class="pipe-node">
+                <b data-i18n="p_n1">低频去重采样</b>
+                <small>~30–90s / frame</small>
+              </div>
+              <div class="pipe-arr">→</div>
+              <div class="pipe-node">
+                <b data-i18n="p_n2">视觉证据归类</b>
+                <small>evidence IDs only</small>
+              </div>
+              <div class="pipe-arr">→</div>
+              <div class="pipe-node">
+                <b data-i18n="p_n3">本地确定性账本</b>
+                <small>~/.daylog/reports</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Privacy -->
+          <div id="privacy" class="card span-6">
+            <div>
+              <span class="card-kicker" data-i18n="c4_kicker">Local-First Privacy</span>
+              <h3 data-i18n="c4_title">隐私防线开箱即用</h3>
+              <p data-i18n="c4_desc">所有截图、日记与报告纯本地保存在 ~/.daylog。支持一键切至 Ollama / LM Studio 100% 断网整理，也支持随时秒删近期记录。</p>
+            </div>
+            <div class="mini-list">
+              <div class="mini-item"><span data-i18n="pr_1">密码管理器 &amp; 无痕窗口自动屏蔽</span><span class="mini-tag">默认开启</span></div>
+              <div class="mini-item"><span data-i18n="pr_2">截图前后双重前台校验，切换即丢弃</span><span class="mini-tag">系统级过滤</span></div>
+              <div class="mini-item"><span><code>daylog forget 15m</code> 瞬间抹除近期全部痕迹</span><span class="mini-tag solar">一键擦除</span></div>
+            </div>
+          </div>
+
+          <!-- Card 5: Multi-Agent & Notion -->
+          <div class="card span-6">
+            <div>
+              <span class="card-kicker" data-i18n="c5_kicker">Agents &amp; Notion Sync</span>
+              <h3 data-i18n="c5_title">复用本机 AI Agent，每小时整点同步 Notion</h3>
+              <p data-i18n="c5_desc">自动接力本机已安装的视觉 Agent 或自定义 API；支持多台 Mac / Windows 共用同一个 Notion 每日库，每小时整点自动合并，休眠或无变化零请求。</p>
+            </div>
+            <div class="agent-pills">
+              <span class="agent-pill hi">Claude Code</span>
+              <span class="agent-pill hi">Codex</span>
+              <span class="agent-pill hi">Hermes</span>
+              <span class="agent-pill hi">Pi</span>
+              <span class="agent-pill">Ollama 离线</span>
+              <span class="agent-pill">LM Studio</span>
+              <span class="agent-pill">OpenAI 兼容 API</span>
+              <span class="agent-pill">Notion 多设备合并</span>
+            </div>
+          </div>
+
+          <!-- Card 6: Native & Lightweight -->
+          <div class="card span-6">
+            <div>
+              <span class="card-kicker" data-i18n="c6_kicker">Native Engineering</span>
+              <h3 data-i18n="c6_title">原生单二进制，几乎感觉不到它在运行</h3>
+              <p data-i18n="c6_desc">无 Electron、无 Node/Python 运行时依赖。macOS 走 ScreenCaptureKit，Windows 走原生 Win32 + Job Object，自动感知电量、锁屏与空闲状态。</p>
+            </div>
+            <div class="mini-list">
+              <div class="mini-item"><span data-i18n="nt_1">可视化本机控制台（仅限 127.0.0.1 回环）</span><span class="mini-tag">daylog web</span></div>
+              <div class="mini-item"><span data-i18n="nt_2">低电量自动降频，锁屏与息屏零采集</span><span class="mini-tag">省电策略</span></div>
+              <div class="mini-item"><span data-i18n="nt_3">完整开放的 JSON / JSONL 结构，随时带走</span><span class="mini-tag solar">无供应商锁定</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install Section -->
+    <section id="install" class="sec">
+      <div class="wrap">
+        <div class="sec-eye" data-i18n="inst_eye">Get Started</div>
+        <h2 class="sec-title" data-i18n="inst_title">30 秒开始你的第一份日晷复盘</h2>
+        <p class="sec-desc" data-i18n="inst_desc">
+          选择你最顺手的方式安装。安装完成后运行 <code>daylog start</code> 开启后台记录，运行 <code>daylog web</code> 打开本机可视化控制台。
+        </p>
+
+        <div class="install-box">
+          <div class="install-tabs">
+            <div class="itab-group" role="tablist">
+              <button class="itab active" type="button" data-itab="agent" data-i18n="tab_agent">AI Agent 安装（推荐）</button>
+              <button class="itab" type="button" data-itab="macos">macOS</button>
+              <button class="itab" type="button" data-itab="windows">Windows</button>
+              <button class="itab" type="button" data-itab="source" data-i18n="tab_source">源码编译</button>
+            </div>
+            <a class="btn btn-sm" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="inst_releases">GitHub Releases ↗</a>
+          </div>
+          <div class="install-body">
+            <p id="install-note" class="install-note"></p>
+            <div class="code-block">
+              <button id="copy-cmd" class="copy-btn" type="button">复制</button>
+              <code id="install-code"></code>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-band">
+          <h2 data-i18n="end_title">把时间还给自己，把数据留在本地</h2>
+          <p data-i18n="end_desc">Daylog 完全开源（MIT 协议）。欢迎 Star、试用、提出建议，或分享你的今日时间小票。</p>
+          <div class="hero-cta" style="margin-top:0">
+            <a class="btn btn-primary btn-lg" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span data-i18n="end_star">前往 GitHub 给个 Star</span>
+            </a>
+            <a class="btn btn-lg" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="end_dl">下载 v0.20.1 发布包</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-in">
+      <div class="brand" style="font-size:13.5px;color:var(--ink-2)">
+        <img src="/assets/daylog.png" alt="Daylog" style="width:20px;height:20px;border-radius:5px">
+        <span>Daylog · MIT License</span>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/cosin2077/daylog/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/cosin2077/daylog/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/cosin2077/daylog/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const PERSONAS = {
+    zh: [
+      { id:'architect', name:'心流建筑师', stamp:'FLOW ARCHITECT', quote:'深度产出占 55%，最长连续沉浸 33 分 · 高峰 12:00–13:00' },
+      { id:'surfer',    name:'高速多线程捕手', stamp:'TAB SURFER', quote:'在 86 件事之间高速横跳 64 次，11:00–12:00 火力最猛' },
+      { id:'night_owl', name:'深夜炼丹师', stamp:'NIGHT ALCHEMIST', quote:'黄金窗口落在 23:00–00:00，深夜战力拉满，累计投入 4 小时 18 分' },
+      { id:'router',    name:'人类路由器', stamp:'HUMAN ROUTER', quote:'38% 时间用于协作沟通，同时稳住了 6 小时 12 分全天节奏' },
+      { id:'explorer',  name:'深海潜水员', stamp:'DEEP EXPLORER', quote:'花了 2 小时 15 分深挖技术资料（占 42%），保持高频好奇心' },
+      { id:'sprinter',  name:'节奏平衡家', stamp:'STEADY RHYTHM', quote:'投入 5 小时 05 分，黄金时段 10:00–11:00，节奏平稳推进' }
+    ],
+    en: [
+      { id:'architect', name:'Flow Architect', stamp:'FLOW ARCHITECT', quote:'55% deep work, longest unbroken stretch 33m · Peak 12:00–13:00' },
+      { id:'surfer',    name:'Tab Surfer', stamp:'TAB SURFER', quote:'64 fast context switches across 86 tasks — peak output 11:00–12:00' },
+      { id:'night_owl', name:'Night Alchemist', stamp:'NIGHT ALCHEMIST', quote:'Peak focus at 23:00–00:00 — 4h 18m logged after dark' },
+      { id:'router',    name:'Human Router', stamp:'HUMAN ROUTER', quote:'38% collaboration & comms while keeping a 6h 12m daily cadence' },
+      { id:'explorer',  name:'Deep Explorer', stamp:'DEEP EXPLORER', quote:'2h 15m diving into docs & research (42%), fueled by curiosity' },
+      { id:'sprinter',  name:'Steady Rhythm', stamp:'STEADY RHYTHM', quote:'5h 05m total work, golden hour 10:00–11:00, balanced pace' }
+    ]
+  };
+
+  const INSTALL = {
+    zh: {
+      agent: {
+        note: '如果你使用 Claude Code、Codex 或 Hermes，直接下载 Skill 包并让 Agent 自动完成本机安装与初始化：',
+        code: `# 下载 Daylog Skill 包并解压到你的 Agent 目录（以 Claude Code 为例）
+mkdir -p ~/.claude/skills/daylog
+curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
+  | tar -xz -C ~/.claude/skills/daylog --strip-components=1
+
+# 然后直接对你的 Agent 说：「帮我安装并启动 Daylog」`
+      },
+      macos: {
+        note: '支持 macOS 14+（Apple Silicon & Intel），无需 Go 或 Python，自带 SHA-256 与签名校验：',
+        code: `curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -o /tmp/daylog-skill.tar.gz
+mkdir -p /tmp/daylog-skill && tar -xzf /tmp/daylog-skill.tar.gz -C /tmp/daylog-skill --strip-components=1
+sh /tmp/daylog-skill/scripts/install-runtime.sh
+
+# 启动后台记录 & 打开本地可视化控制台
+daylog start --login
+daylog web`
+      },
+      windows: {
+        note: '支持 Windows 10 / 11 x64，使用系统自带 PowerShell 与 .NET 校验 RSA 签名后安装到当前用户目录：',
+        code: `Invoke-WebRequest https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -OutFile $env:TEMP\\daylog-skill.tar.gz
+mkdir $env:TEMP\\daylog-skill -Force | Out-Null
+tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-components=1
+powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1
+
+# 新开终端后启动记录与控制台
+daylog start --login
+daylog web`
+      },
+      source: {
+        note: '仅需 Go 1.24+，单命令编译全部功能（含 Web 控制台与内置角色贴图）：',
+        code: `git clone https://github.com/cosin2077/daylog.git
+cd daylog
+go build -o daylog ./cmd/daylog
+
+./daylog start
+./daylog web`
+      }
+    },
+    en: {
+      agent: {
+        note: 'Using Claude Code, Codex, or Hermes? Drop the self-contained skill into your skills folder and ask your agent to install Daylog:',
+        code: `# Unpack Daylog skill (example: Claude Code)
+mkdir -p ~/.claude/skills/daylog
+curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz \\
+  | tar -xz -C ~/.claude/skills/daylog --strip-components=1
+
+# Then ask your agent: "Install and start Daylog"`
+      },
+      macos: {
+        note: 'macOS 14+ (Apple Silicon & Intel). Verifies SHA-256 and pinned publisher certificate automatically:',
+        code: `curl -fsSL https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -o /tmp/daylog-skill.tar.gz
+mkdir -p /tmp/daylog-skill && tar -xzf /tmp/daylog-skill.tar.gz -C /tmp/daylog-skill --strip-components=1
+sh /tmp/daylog-skill/scripts/install-runtime.sh
+
+# Start background capture & open local console
+daylog start --login
+daylog web`
+      },
+      windows: {
+        note: 'Windows 10 / 11 x64. Verifies detached RSA-SHA256 publisher signature before installing to your user directory:',
+        code: `Invoke-WebRequest https://github.com/cosin2077/daylog/releases/latest/download/daylog-skill.tar.gz -OutFile $env:TEMP\\daylog-skill.tar.gz
+mkdir $env:TEMP\\daylog-skill -Force | Out-Null
+tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-components=1
+powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1
+
+# Open a new terminal, then run:
+daylog start --login
+daylog web`
+      },
+      source: {
+        note: 'Requires Go 1.24+. Compiles into a single native binary with embedded Web console & persona stickers:',
+        code: `git clone https://github.com/cosin2077/daylog.git
+cd daylog
+go build -o daylog ./cmd/daylog
+
+./daylog start
+./daylog web`
+      }
+    }
+  };
+
+  const I18N = {
+    zh: {
+      nav_features:'核心特性', nav_personas:'工作物种与卡片', nav_privacy:'本地隐私', nav_install:'快速安装', nav_get:'开始使用',
+      hero_pill:'开源免费 · 日晷复盘、时间小票与 Notion 整点同步 →',
+      hero_title:'自动记清时间，<br>像日晷一样复盘每天',
+      hero_sub:'专为开发者与知识工作者打造的原生后台时间日志。低频静默采样，用本机 Agent 或 Ollama 离线整理成客观证据链，生成高颜值日晷报告与可分享时间小票。',
+      cta_install:'30 秒快速安装', cta_github:'查看 GitHub 源码',
+      meta_bin:'原生 Go 单二进制 · 零 Electron', meta_mit:'MIT 开源协议 · 数据留在 ~/.daylog',
+      bento_eye:'Built for clarity', bento_title:'克制地记录客观事实，<br>优雅地看见时间流向',
+      bento_desc:'不常驻录屏、不锁死数据、不凭空编造专注分数。Daylog 把复杂工程藏在后台，只把最清晰的时间脉络交给你。',
+      c1_kicker:'Daily Work Personas', c1_title:'6 枚「今日工作物种」贴图徽章',
+      c1_desc:'基于客观专注节奏、深耕占比、切换频率与黄金时段，自动为你匹配当日物种徽章与脱敏金句。点击下方贴图预览全部 6 种角色：',
+      c2_kicker:'Shareable Artifacts', c2_title:'日晷海报 & 复古时间小票',
+      c2_desc:'纯前端 Canvas 一键导出 1080px 高清长图。默认零事项标题、零应用名、零截图外泄，发朋友圈、X 或即刻体面又安心。',
+      c3_kicker:'Evidence-Grounded v2', c3_title:'拒绝大模型编造时间戳',
+      c3_desc:'模型只负责看图辨认活动并返回截图 ID；所有起止与工时均由本地观测账本确定性推导，严格区分连续观察、插值与留白。',
+      p_n1:'低频去重采样', p_n2:'视觉证据归类', p_n3:'本地确定性账本',
+      c4_kicker:'Local-First Privacy', c4_title:'隐私防线开箱即用',
+      c4_desc:'所有截图、日记与报告纯本地保存在 ~/.daylog。支持一键切至 Ollama / LM Studio 100% 断网整理，也支持随时秒删近期记录。',
+      pr_1:'密码管理器 & 无痕窗口自动屏蔽', pr_2:'截图前后双重前台校验，切换即丢弃',
+      c5_kicker:'Agents & Notion Sync', c5_title:'复用本机 AI Agent，每小时整点同步 Notion',
+      c5_desc:'自动接力本机已安装的视觉 Agent 或自定义 API；支持多台 Mac / Windows 共用同一个 Notion 每日库，每小时整点自动合并，休眠或无变化零请求。',
+      c6_kicker:'Native Engineering', c6_title:'原生单二进制，几乎感觉不到它在运行',
+      c6_desc:'无 Electron、无 Node/Python 运行时依赖。macOS 走 ScreenCaptureKit，Windows 走原生 Win32 + Job Object，自动感知电量、锁屏与空闲状态。',
+      nt_1:'可视化本机控制台（仅限 127.0.0.1 回环）', nt_2:'低电量自动降频，锁屏与息屏零采集', nt_3:'完整开放的 JSON / JSONL 结构，随时带走',
+      inst_eye:'Get Started', inst_title:'30 秒开始你的第一份日晷复盘',
+      inst_desc:'选择你最顺手的方式安装。安装完成后运行 daylog start 开启后台记录，运行 daylog web 打开本机可视化控制台。',
+      tab_agent:'AI Agent 安装（推荐）', tab_source:'源码编译', inst_releases:'GitHub Releases ↗',
+      end_title:'把时间还给自己，把数据留在本地',
+      end_desc:'Daylog 完全开源（MIT 协议）。欢迎 Star、试用、提出建议，或分享你的今日时间小票。',
+      end_star:'前往 GitHub 给个 Star', end_dl:'下载 v0.20.1 发布包',
+      copy:'复制', copied:'已复制'
+    },
+    en: {
+      nav_features:'Features', nav_personas:'Personas & Cards', nav_privacy:'Privacy', nav_install:'Install', nav_get:'Get Started',
+      hero_pill:'Open Source · Solar Reports, Time Receipts & Hourly Notion Sync →',
+      hero_title:'Automatic time journaling,<br>built for calm focus.',
+      hero_sub:'A featherlight native activity journal for macOS & Windows. Quietly captures deduplicated snapshots, summarizes them with local CLI agents or offline Ollama, and renders Solar Chronograph reports.',
+      cta_install:'Install in 30s', cta_github:'View on GitHub',
+      meta_bin:'Single Native Go Binary · No Electron', meta_mit:'MIT Licensed · Data stays in ~/.daylog',
+      bento_eye:'Built for clarity', bento_title:'Objective evidence underneath,<br>effortless clarity on top.',
+      bento_desc:'No continuous screen recording, no cloud lock-in, no hallucinated timestamps. Daylog stays invisible in the background and surfaces honest daily rhythm.',
+      c1_kicker:'Daily Work Personas', c1_title:'6 Collectible Work Persona Stickers',
+      c1_desc:'Automatically matches your daily rhythm — deep focus, context switching, golden hour, and research depth — to an illustrated persona badge. Click to preview all 6:',
+      c2_kicker:'Shareable Artifacts', c2_title:'Solar Posters & Thermal Time Receipts',
+      c2_desc:'Export crisp 1080px PNGs rendered client-side on Canvas. Privacy-safe by default: zero task titles, zero app names, and zero screenshots unless you opt in.',
+      c3_kicker:'Evidence-Grounded v2', c3_title:'LLMs never invent your timestamps',
+      c3_desc:'Vision models only identify activities and return screenshot evidence IDs. Every span and duration is derived deterministically from your local observation ledger.',
+      p_n1:'Deduplicated Frames', p_n2:'Evidence Classification', p_n3:'Deterministic Ledger',
+      c4_kicker:'Local-First Privacy', c4_title:'Privacy guardrails out of the box',
+      c4_desc:'Everything stays in ~/.daylog as plain JSON/JSONL. Switch to Ollama or LM Studio for 100% offline inference, or erase recent activity in one command.',
+      pr_1:'Password managers & private windows auto-excluded', pr_2:'Pre- & post-capture foreground verification',
+      c5_kicker:'Agents & Notion Sync', c5_title:'Works with local Agents & hourly Notion sync',
+      c5_desc:'Reuses installed Claude Code, Codex, Hermes, or Pi CLIs automatically. Syncs hourly on the hour to a shared multi-device Notion daily database with zero redundant calls.',
+      c6_kicker:'Native Engineering', c6_title:'Single native binary, virtually zero overhead',
+      c6_desc:'No Electron, no Python or Node runtime required. Native ScreenCaptureKit on macOS and Win32 + Job Objects on Windows, with automatic battery, lock, and idle awareness.',
+      nt_1:'Local Web console bound strictly to 127.0.0.1', nt_2:'Battery-aware throttling, zero capture when locked', nt_3:'Open JSON / JSONL format — zero vendor lock-in',
+      inst_eye:'Get Started', inst_title:'Start your first Solar review in 30 seconds',
+      inst_desc:'Install with your preferred workflow. Run daylog start to begin quiet background capture and daylog web to open the local visual console. (UI is currently Simplified Chinese; JSON & Skills are language-agnostic.)',
+      tab_agent:'AI Agent (Recommended)', tab_source:'Build from Source', inst_releases:'GitHub Releases ↗',
+      end_title:'Own your time. Keep your data local.',
+      end_desc:'Daylog is open source under the MIT License. Star the repo, try it on macOS or Windows, and share your daily Time Receipt.',
+      end_star:'Star on GitHub', end_dl:'Download v0.20.1',
+      copy:'Copy', copied:'Copied'
+    }
+  };
+
+  let lang = 'zh';
+  let activePersona = 0;
+  let activeTab = 'agent';
+
+  function renderPersonas(){
+    const list = PERSONAS[lang];
+    const cur = list[activePersona] || list[0];
+    document.getElementById('ps-img').src = '/assets/personas/' + cur.id + '.jpg';
+    document.getElementById('ps-img').alt = cur.name;
+    document.getElementById('ps-stamp').textContent = cur.stamp;
+    document.getElementById('ps-name').textContent = cur.name;
+    document.getElementById('ps-quote').textContent = cur.quote;
+
+    const picker = document.getElementById('persona-picker');
+    picker.replaceChildren();
+    list.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'p-chip' + (idx === activePersona ? ' active' : '');
+      const img = document.createElement('img');
+      img.src = '/assets/personas/' + p.id + '.jpg';
+      img.alt = p.name;
+      const sp = document.createElement('span');
+      sp.textContent = p.name;
+      btn.append(img, sp);
+      btn.addEventListener('click', () => { activePersona = idx; renderPersonas(); });
+      picker.appendChild(btn);
+    });
+  }
+
+  function renderInstall(){
+    const cfg = INSTALL[lang][activeTab];
+    document.getElementById('install-note').textContent = cfg.note;
+    document.getElementById('install-code').textContent = cfg.code;
+    document.querySelectorAll('.itab').forEach(b => {
+      b.classList.toggle('active', b.dataset.itab === activeTab);
+    });
+    const cp = document.getElementById('copy-cmd');
+    cp.classList.remove('done');
+    cp.textContent = I18N[lang].copy;
+  }
+
+  function applyLang(){
+    const dict = I18N[lang];
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.getElementById('lang-toggle').textContent = lang === 'zh' ? 'EN' : '中文';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.dataset.i18n;
+      if(!dict[k]) return;
+      if(k === 'hero_title' || k === 'bento_title') el.innerHTML = dict[k];
+      else el.textContent = dict[k];
+    });
+    renderPersonas();
+    renderInstall();
+  }
+
+  document.getElementById('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    applyLang();
+  });
+
+  document.querySelectorAll('.itab').forEach(b => {
+    b.addEventListener('click', () => { activeTab = b.dataset.itab; renderInstall(); });
+  });
+
+  document.getElementById('copy-cmd').addEventListener('click', async () => {
+    const code = document.getElementById('install-code').textContent;
+    const btn = document.getElementById('copy-cmd');
+    try{
+      await navigator.clipboard.writeText(code);
+      btn.classList.add('done');
+      btn.textContent = I18N[lang].copied;
+      setTimeout(() => { btn.classList.remove('done'); btn.textContent = I18N[lang].copy; }, 1800);
+    }catch(_){}
+  });
+
+  applyLang();
+})();
+</script>
+</body>
+</html>
