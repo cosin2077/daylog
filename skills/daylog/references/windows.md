@@ -8,7 +8,7 @@ Run `scripts/install-runtime.ps1` with Windows PowerShell 5.1 or PowerShell 7. I
 
 Executable: `%LOCALAPPDATA%\Daylog\bin\daylog.exe`. Data: `%USERPROFILE%\.daylog`. Use the full executable path until a new terminal inherits the user PATH. Installation does not start capture. `daylog start`, `stop`, `today`, `report`, `config` and `update` have the same meaning on both platforms. Help includes the build version.
 
-The background process belongs to the current user session, not Session 0 or an administrator service. `start --login` explicitly opts into the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry; ordinary start does not enable login startup. `stop` removes its registration and leaves records intact. `service.json` stores the executable/data paths and login preference.
+The background process belongs to the current user session, not Session 0 or an administrator service. `daylog start` enables login startup by default via the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry; pass `--no-login` (or `--login=false`) to start without login startup. `stop` removes its registration and leaves records intact. `service.json` stores the executable/data paths and login preference.
 
 ## Capture and resource policy
 

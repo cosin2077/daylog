@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.20.1"
+var version = "0.20.2"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -50,7 +50,7 @@ const advancedHelp = `Daylog — 高级操作
 daylog [--data 私有目录] <命令>
 
 日常
-  start [--login]             开始记录；--login 启用登录启动
+  start [--no-login]          开始记录（默认开启登录自启；--no-login 仅本次启动）
   stop                       停止记录
   restart                    停止并重新启动后台（未运行时直接启动），保留暂停和登录自启设置
   pause [--minutes N]         暂停 1–1440 分钟，到时自动恢复
@@ -275,7 +275,8 @@ func executeCommand(args []string) error {
 		return webCommand(ctx, s, args[1:])
 	case "start":
 		f := flags("start")
-		login := f.Bool("login", false, "also start after login")
+		login := f.Bool("login", true, "start automatically at login")
+		noLogin := f.Bool("no-login", false, "do not start automatically at login")
 		asJSON := f.Bool("json", false, "JSON output")
 		if err = f.Parse(args[1:]); err != nil {
 			return err
@@ -283,7 +284,16 @@ func executeCommand(args []string) error {
 		if f.NArg() != 0 {
 			return errors.New("用法：daylog start")
 		}
-		return startRecording(ctx, s, *login, *asJSON)
+		loginExplicit := false
+		f.Visit(func(fl *flag.Flag) {
+			if fl.Name == "login" {
+				loginExplicit = true
+			}
+		})
+		if loginExplicit && *login && *noLogin {
+			return errors.New("--login 与 --no-login 不能同时使用")
+		}
+		return startRecording(ctx, s, *login && !*noLogin, *asJSON)
 	case "restart":
 		asJSON, err := jsonOption("restart", args[1:])
 		if err != nil {

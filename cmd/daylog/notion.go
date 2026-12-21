@@ -32,7 +32,7 @@ const notionHelp = `Daylog — Notion 自动同步
 setup 隐藏输入 Token，在目标页下建立一个 Daylog 数据库，每天一页；只有名称、日期、状态三个字段。--database 可指定已有的兼容库，多设备共用同一库时会按时间交叉合并到同一页，默认用本机主机名区分设备（也可用 --device 指定）。
 Token 加密保存在 ~/.daylog/integrations/credentials.enc，密钥为同目录 credentials.key；两者权限均限制为当前用户，整个 ~/.daylog 可随备份/迁移移动。旧系统凭据在首次读取时成功迁入加密文件后才删除。脚本请用 --token-stdin 并指定 --page。
 手动 sync 默认今天，显示日期后需要确认；--date 显式指定日期可直接执行，--yes 明确接受默认今天。脚本须使用 --date 或 --yes。
-后台默认每小时整点（00:00–23:00）自动覆盖同步当天最新记录，并在本地时间 00:00 同步前一天；睡眠/休眠或无新记录时自动跳过，恢复后只补传一次最新记录。需保持 Daylog 后台运行，可用 daylog start --login。
+后台默认每小时整点（00:00–23:00）自动覆盖同步当天最新记录，并在本地时间 00:00 同步前一天；睡眠/休眠或无新记录时自动跳过，恢复后只补传一次最新记录。需保持 Daylog 后台运行，运行 daylog start 即可（默认开启开机自启）。
 schedule 可调整同步时间点（--times hourly 为每小时整点，--times 12:00,18:00 为自定义时间点，--times "" 恢复仅午夜同步），按已保存时区执行。
 时区在 setup 时保存，跨午夜、休眠或补传都使用记录所属日期作为标题。
 已整理活动、估时与来源、未知区间、待整理数量都会同步；不上传截图、不额外调用模型。
@@ -287,7 +287,7 @@ func notionCommand(ctx context.Context, store *journal.Store, args []string) err
 		if err = service.Setup(setupCtx); err != nil {
 			return err
 		}
-		return result(*asJSON, map[string]any{"configured": true, "enabled": true, "settings": service.Settings}, fmt.Sprintf("Notion 单页日志配置完成（设备：%s）。每天 00:00 同步前一天，失败后自动补同步；多设备共用同一库时会按时间交叉合并到同一页。请保持 Daylog 后台运行；登录自动启动：daylog start --login。手动 daylog notion sync 默认今天并确认日期。", service.Settings.DeviceName))
+		return result(*asJSON, map[string]any{"configured": true, "enabled": true, "settings": service.Settings}, fmt.Sprintf("Notion 单页日志配置完成（设备：%s）。每天 00:00 同步前一天，失败后自动补同步；多设备共用同一库时会按时间交叉合并到同一页。请保持 Daylog 后台运行（daylog start 默认开启开机自启）。手动 daylog notion sync 默认今天并确认日期。", service.Settings.DeviceName))
 	}
 	if op == "disable" {
 		if readErr != nil {

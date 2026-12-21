@@ -471,3 +471,61 @@ func TestExplainErrorPreservesActionableMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestWebDaemonSetLoginTogglesStartupState(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, err := journal.Open(filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	ws := &webServer{store: s, token: "tok-login"}
+	h := ws.routes()
+
+	// Missing login flag is rejected.
+	req := localReq(http.MethodPost, "/api/daemon", strings.NewReader(`{"action":"set_login"}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when login field missing, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Enable login startup.
+	req = localReq(http.MethodPost, "/api/daemon", strings.NewReader(`{"action":"set_login","login":true}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable set_login failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		OK      bool             `json:"ok"`
+		Message string           `json:"message"`
+		State   webStateResponse `json:"state"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK || !resp.State.Status.StartAtLogin {
+		t.Fatalf("expected start_at_login=true after enable, got %+v", resp.State.Status)
+	}
+
+	// Disable login startup.
+	req = localReq(http.MethodPost, "/api/daemon", strings.NewReader(`{"action":"set_login","login":false}`))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable set_login failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK || resp.State.Status.StartAtLogin {
+		t.Fatalf("expected start_at_login=false after disable, got %+v", resp.State.Status)
+	}
+}

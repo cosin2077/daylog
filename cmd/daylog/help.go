@@ -14,7 +14,7 @@ var commandUsage = map[string]string{
 	"pause":      "daylog pause [30m|1h|--minutes 30] [--json]\n\n暂停 1–1440 分钟（支持 30m / 1h / 45 等自然写法），到时自动恢复。提前恢复：daylog resume。",
 	"resume":     "daylog resume [--json]\n\n恢复记录，并确认后台已经恢复。",
 	"forget":     "daylog forget [15m|--minutes 15] [--json]\n\n立即清理最近 1–1440 分钟（默认 15 分钟，支持 15m / 1h 等自然写法）的本地截图、草稿、待整理批次、日记和对应诊断日志；不影响此前历史。",
-	"start":      "daylog start [--login] [--json]\n\n开始记录，首次需授权录屏。--login 同时启用登录启动。",
+	"start":      "daylog start [--no-login] [--json]\n\n开始记录，首次需授权录屏。默认开启开机/登录自启；用 --no-login（或 --login=false）仅本次启动。",
 	"restart":    "daylog restart [--json]\n\n停止并重新启动后台（未运行时直接启动），确认新进程就绪；保留原暂停到期时间与登录自启设置。",
 	"completion": completionHelp,
 	"stop":       "daylog stop [--json]\n\n停止记录，保留日记和截图，并关闭登录启动。",

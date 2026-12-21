@@ -360,7 +360,7 @@ const zshCompletionScript = `#compdef daylog
 _daylog() {
   local -a commands
   commands=(
-    'start:开始记录（可选 --login）'
+    'start:开始记录（默认开机自启，可选 --no-login）'
     'stop:停止记录'
     'restart:停止并重新启动后台'
     'pause:暂停记录（如 daylog pause 30m）'
@@ -390,7 +390,7 @@ _daylog() {
     return
   fi
   case "$words[2]" in
-    start) _values 'option' --login --json ;;
+    start) _values 'option' --login --no-login --json ;;
     report|week|month) _values 'period' day week month yesterday --period --date --from --to --no-open --no-images --json ;;
     today|yesterday) _values 'option' today yesterday -1 -2 --date --full --limit --explain --json ;;
     pause) _values 'duration' 15m 30m 1h 2h --minutes --json ;;
@@ -418,7 +418,7 @@ _daylog_completions() {
     return 0
   fi
   case "${prev}" in
-    start) COMPREPLY=( $(compgen -W "--login --json" -- "${cur}") ) ;;
+    start) COMPREPLY=( $(compgen -W "--login --no-login --json" -- "${cur}") ) ;;
     report|week|month) COMPREPLY=( $(compgen -W "day week month yesterday --period --date --from --to --no-open --no-images --json" -- "${cur}") ) ;;
     today|yesterday) COMPREPLY=( $(compgen -W "today yesterday -1 -2 --date --full --limit --explain --json" -- "${cur}") ) ;;
     pause) COMPREPLY=( $(compgen -W "15m 30m 1h 2h --minutes --json" -- "${cur}") ) ;;
@@ -477,7 +477,7 @@ Register-ArgumentCompleter -Native -CommandName daylog -ScriptBlock {
   $elements = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
   $cmds = @('start','stop','restart','pause','resume','forget','today','yesterday','report','week','month','web','ui','status','config','notion','pending','analyze','doctor','agents','update','completion','version','help')
   $subs = @{
-    start = @('--login','--json')
+    start = @('--login','--no-login','--json')
     report = @('day','week','month','yesterday','--period','--date','--from','--to','--no-open','--no-images','--json')
     today = @('today','yesterday','-1','-2','--date','--full','--limit','--explain','--json')
     pause = @('15m','30m','1h','2h','--minutes','--json')

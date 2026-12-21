@@ -27,6 +27,7 @@ import (
 	"daylog/internal/journal"
 	"daylog/internal/native"
 	"daylog/internal/notion"
+	"daylog/internal/service"
 	"daylog/internal/update"
 )
 
@@ -113,6 +114,7 @@ type webNotionState struct {
 type webStatusState struct {
 	Running               bool              `json:"running"`
 	State                 string            `json:"state"`
+	StartAtLogin          bool              `json:"start_at_login"`
 	Paused                bool              `json:"paused"`
 	PauseUntil            *time.Time        `json:"pause_until,omitempty"`
 	PID                   int               `json:"pid,omitempty"`
@@ -582,9 +584,14 @@ func (ws *webServer) readDaemonStatus() webStatusState {
 		status.TodayEstimatedSeconds = view.EstimatedSeconds
 		status.TodayWorkTime = view.WorkTime
 	}
+	startAtLogin := false
+	if home, hErr := os.UserHomeDir(); hErr == nil {
+		startAtLogin = service.StartsAtLogin(home, ws.store.Root)
+	}
 	out := webStatusState{
 		Running:               running,
 		State:                 state,
+		StartAtLogin:          startAtLogin,
 		Paused:                status.Paused,
 		PauseUntil:            status.PauseUntil,
 		PID:                   status.PID,
@@ -742,7 +749,7 @@ func (ws *webServer) handleDaemon(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Action  string `json:"action"`
 		Minutes int    `json:"minutes"`
-		Login   bool   `json:"login"`
+		Login   *bool  `json:"login"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "请求 JSON 无效")
@@ -778,8 +785,23 @@ func (ws *webServer) handleDaemon(w http.ResponseWriter, r *http.Request) {
 		}
 		msg = "已停止后台记录"
 	case "start":
-		err = startRecording(ctx, ws.store, req.Login, false)
+		login := true
+		if req.Login != nil {
+			login = *req.Login
+		}
+		err = startRecording(ctx, ws.store, login, false)
 		msg = "后台记录已启动"
+	case "set_login":
+		if req.Login == nil {
+			writeJSONError(w, http.StatusBadRequest, "缺少开机自启开关参数")
+			return
+		}
+		err = setLoginStartup(ws.store.Root, *req.Login)
+		if *req.Login {
+			msg = "已开启开机自启"
+		} else {
+			msg = "已关闭开机自启"
+		}
 	default:
 		writeJSONError(w, http.StatusBadRequest, "不支持的操作")
 		return

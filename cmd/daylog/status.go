@@ -10,12 +10,14 @@ import (
 
 	"daylog/internal/journal"
 	"daylog/internal/platform"
+	"daylog/internal/service"
 )
 
 type statusResult struct {
 	journal.Status
-	Running bool   `json:"running"`
-	State   string `json:"state"`
+	Running      bool   `json:"running"`
+	State        string `json:"state"`
+	StartAtLogin bool   `json:"start_at_login"`
 }
 
 func recorderStopped(root string) (bool, error) {
@@ -111,6 +113,10 @@ func statusCommand(s *journal.Store, args []string) error {
 		status.ReportGeneratedAt = &at
 		status.ReportHasNewAnalysis = status.LastAnalysis != nil && status.LastAnalysis.After(at)
 	}
+	startAtLogin := false
+	if home, hErr := os.UserHomeDir(); hErr == nil {
+		startAtLogin = service.StartsAtLogin(home, s.Root)
+	}
 	if *asJSON {
 		state := "stopped"
 		if running {
@@ -119,17 +125,17 @@ func statusCommand(s *journal.Store, args []string) error {
 				state = "paused"
 			}
 		}
-		return output(statusResult{Status: status, Running: running, State: state})
+		return output(statusResult{Status: status, Running: running, State: state, StartAtLogin: startAtLogin})
 	}
 	if !*verbose {
-		writeCompactStatus(os.Stdout, status, now, running)
+		writeCompactStatus(os.Stdout, status, now, running, startAtLogin)
 		return nil
 	}
-	writeStatus(os.Stdout, status, now, running)
+	writeStatus(os.Stdout, status, now, running, startAtLogin)
 	return nil
 }
 
-func writeStatus(w io.Writer, s journal.Status, now time.Time, running bool) {
+func writeStatus(w io.Writer, s journal.Status, now time.Time, running, startAtLogin bool) {
 	state := cGreen(w, "●") + " " + cBold(w, "Daylog · 后台运行")
 	if !running {
 		state = cDim(w, "○") + " " + cBold(w, "Daylog · 已停止")
@@ -161,6 +167,11 @@ func writeStatus(w io.Writer, s journal.Status, now time.Time, running bool) {
 		fmt.Fprintf(w, "  本次截图  检查 %d 次 · 保存 %d 张\n", s.Captures, s.Saved)
 		fmt.Fprintf(w, "  本次跳过  相似 %d 次 · 空闲 %d 次 · 隐私排除 %d 次\n", s.SkippedUnchanged, s.SkippedIdle, s.SkippedBlocked)
 	}
+	loginLabel := "未开启"
+	if startAtLogin {
+		loginLabel = "已开启"
+	}
+	fmt.Fprintln(w, "  开机自启  "+loginLabel)
 	fmt.Fprintf(w, "  最近截图  %s\n", statusTime(s.LastCapture, now))
 	fmt.Fprintf(w, "  最近保存  %s\n", statusTime(s.LastSaved, now))
 	if s.Pending == 0 {
@@ -249,7 +260,7 @@ func statusBytes(size int64) string {
 	return fmt.Sprintf("%.2f %s", value, units[unit])
 }
 
-func writeCompactStatus(w io.Writer, s journal.Status, now time.Time, running bool) {
+func writeCompactStatus(w io.Writer, s journal.Status, now time.Time, running, startAtLogin bool) {
 	state := "正在记录"
 	dot := cGreen(w, "●")
 	if !running {
@@ -272,6 +283,13 @@ func writeCompactStatus(w io.Writer, s journal.Status, now time.Time, running bo
 		fmt.Fprintln(w, "  自动恢复  "+s.PauseUntil.Local().Format("15:04"))
 	}
 	fmt.Fprintln(w, "  最近截图  "+statusTime(s.LastCapture, now))
+	loginLabel := "未开启"
+	if startAtLogin {
+		loginLabel = "已开启"
+	} else if running {
+		loginLabel = "未开启（运行 daylog start 开启）"
+	}
+	fmt.Fprintln(w, "  开机自启  "+loginLabel)
 	fmt.Fprintf(w, "  待整理    %d 段", s.Pending)
 	if s.InterruptedBatches > 0 {
 		fmt.Fprintf(w, " · %d 段已中断，后台会继续处理", s.InterruptedBatches)

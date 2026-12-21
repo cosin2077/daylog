@@ -192,7 +192,7 @@ func TestStatusRefreshesLiveQueueAndSeparatesInterruptedWork(t *testing.T) {
 			t.Fatalf("status queue diverged: %s %v", out, err)
 		}
 		out, err = commandOutput(t, "--data", root, "status")
-		if err != nil || len(strings.Split(strings.TrimSpace(string(out)), "\n")) != 6 || strings.Contains(string(out), "PID") || !strings.Contains(string(out), "已中断") {
+		if err != nil || len(strings.Split(strings.TrimSpace(string(out)), "\n")) != 7 || strings.Contains(string(out), "PID") || !strings.Contains(string(out), "已中断") || !strings.Contains(string(out), "开机自启") {
 			t.Fatalf("compact state is incomplete: %s %v", out, err)
 		}
 	}

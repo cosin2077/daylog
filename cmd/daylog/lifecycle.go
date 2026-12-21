@@ -344,6 +344,19 @@ func restartRecording(ctx context.Context, s *journal.Store, asJSON bool) error 
 	return nil
 }
 
+func setLoginStartup(root string, login bool) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	exe, err := installedExecutable()
+	if err != nil {
+		return err
+	}
+	_, err = service.Install(home, root, exe, login)
+	return err
+}
+
 func startRecording(ctx context.Context, s *journal.Store, login, asJSON bool) error {
 	if _, err := journal.ReadConfig(s.Root); err != nil {
 		return err
@@ -360,7 +373,7 @@ func startRecording(ctx context.Context, s *journal.Store, login, asJSON bool) e
 		permission: ensurePermission,
 		clearPause: func() error { return s.SavePause(false, nil) },
 		install: func() error {
-			_, err := service.Install(home, s.Root, exe, login || service.StartsAtLogin(home, s.Root))
+			_, err := service.Install(home, s.Root, exe, login)
 			return err
 		},
 		launch: func() error { return service.Start(home, s.Root) },
@@ -371,15 +384,20 @@ func startRecording(ctx context.Context, s *journal.Store, login, asJSON bool) e
 	if err != nil {
 		return err
 	}
-	if login && !service.StartsAtLogin(home, s.Root) {
-		if _, err = service.Install(home, s.Root, exe, true); err != nil {
+	if service.StartsAtLogin(home, s.Root) != login {
+		if _, err = service.Install(home, s.Root, exe, login); err != nil {
 			return err
 		}
 	}
+	startAtLogin := service.StartsAtLogin(home, s.Root)
 	if asJSON {
-		return output(map[string]any{"state": "running", "data_dir": s.Root, "status": status})
+		return output(map[string]any{"state": "running", "data_dir": s.Root, "start_at_login": startAtLogin, "status": status})
 	}
-	fmt.Println("Daylog 已在后台运行。用 daylog today 查看今天，用 daylog stop 停止。")
+	if startAtLogin {
+		fmt.Println("Daylog 已在后台运行（已开启开机自启）。用 daylog today 查看今天，用 daylog stop 停止。")
+	} else {
+		fmt.Println("Daylog 已在后台运行（未开启开机自启）。用 daylog today 查看今天，用 daylog stop 停止。")
+	}
 	if cfg, cfgErr := journal.ReadConfig(s.Root); cfgErr == nil {
 		p := journal.PrivacySummary(cfg)
 		retention := fmt.Sprintf("原图保留 %d 天", p.RawRetentionDays)

@@ -89,7 +89,7 @@ daylog completion zsh        # 生成 zsh / bash / fish / powershell 自动补�
 ```
 
 - 首批日记通常约 **15 分钟**后生成，反映屏幕活动估时而非精确打卡工时。
-- `start` 幂等，退出终端不会中断记录；需要开机自启请用 `daylog start --login`。
+- `start` 幂等，默认开启开机自启且退出终端不会中断记录；如不想开机自启，可用 `daylog start --no-login` 或在 `daylog web` 中关闭。
 - 所有查询命令默认输出中文，供脚本或 Agent 解析时追加 `--json`；完整命令见 `daylog -h` 与 [命令参考](skills/daylog/references/commands.md)。
 - 默认按 `Claude → Codex → Hermes → Pi` 顺序调用无工具/只读沙盒本机 Agent（`Grok`、`Antigravity` 需读图工具，默认不加入自动顺序，可在 `daylog web` 或 `daylog config --agent` 中手动启用与测试）。无可用模型时截图会安全留在本地等待整理。
 

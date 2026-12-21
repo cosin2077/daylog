@@ -627,7 +627,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         <div class="action-row">
           <button id="act-start" class="btn btn-primary" type="button">开始记录</button>
           <label id="act-login-wrap" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer;padding:0 4px">
-            <input id="act-login" type="checkbox">
+            <input id="act-login" type="checkbox" checked>
             开机自启
           </label>
           <button id="act-analyze" class="btn btn-solar hidden" type="button">立即整理队列</button>
@@ -1300,7 +1300,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     });
 
     $('stat-state').textContent = stateLabels[st.state] || st.state;
-    $('stat-state-sub').textContent = st.running ? (st.pid ? 'PID ' + st.pid : '服务就绪') : '点击下方即可开始记录';
+    const loginTag = st.start_at_login ? '开机自启已开启' : '未开启开机自启';
+    $('stat-state-sub').textContent = st.running ? ((st.pid ? 'PID ' + st.pid : '服务就绪') + ' · ' + loginTag) : '点击下方即可开始记录';
     const workSec = (st.today_work_time && st.today_work_time.available) ? (st.today_work_time.estimated_seconds || 0) : st.today_estimated_seconds;
     $('stat-today').textContent = fmtDur(workSec);
     $('stat-pending').textContent = st.pending + ' 段';
@@ -1308,7 +1309,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     $('stat-storage').textContent = fmtBytes(st.storage_bytes);
 
     $('act-start').classList.toggle('hidden', st.running);
-    $('act-login-wrap').classList.toggle('hidden', st.running);
+    $('act-login').checked = st.running ? !!st.start_at_login : stoppedLoginPref;
     $('act-pause').classList.toggle('hidden', !st.running || st.paused);
     $('act-resume').classList.toggle('hidden', !st.running || !st.paused);
     $('act-restart').classList.toggle('hidden', !st.running);
@@ -2103,18 +2104,31 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   // Daemon & Forget actions
   let daemonBusy = false;
+  let stoppedLoginPref = true;
   async function runDaemon(action, extra, btn){
-    if(daemonBusy) return;
+    if(daemonBusy) return false;
     daemonBusy = true;
     if(btn) btn.disabled = true;
     try{
       const res = await apiPost('/api/daemon', Object.assign({ action }, extra || {}));
       applyServerState(res.state, !dirty);
       toast(res.message || '操作已完成', 'ok');
-    }catch(err){ toast(err.message, 'err'); }
+      return true;
+    }catch(err){ toast(err.message, 'err'); return false; }
     finally{ daemonBusy = false; if(btn) btn.disabled = false; }
   }
   $('act-start').addEventListener('click', e => runDaemon('start', { login: $('act-login').checked }, e.currentTarget));
+  $('act-login').addEventListener('change', async e => {
+    const checked = e.currentTarget.checked;
+    if(!serverState || !serverState.status || !serverState.status.running){
+      stoppedLoginPref = checked;
+      return;
+    }
+    const ok = await runDaemon('set_login', { login: checked }, e.currentTarget);
+    if(!ok && serverState && serverState.status){
+      e.currentTarget.checked = !!serverState.status.start_at_login;
+    }
+  });
   $('act-pause').addEventListener('click', e => runDaemon('pause', { minutes: 30 }, e.currentTarget));
   $('act-resume').addEventListener('click', e => runDaemon('resume', null, e.currentTarget));
   $('act-restart').addEventListener('click', e => runDaemon('restart', null, e.currentTarget));
