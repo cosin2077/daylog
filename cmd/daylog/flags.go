@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -83,7 +84,13 @@ func (f *commandFlags) prepare(args []string) ([]string, error) {
 			}
 		}
 		if f.Name() == "pause" || f.Name() == "forget" {
-			if mins, ok := parseNaturalMinutes(positionals[0]); ok {
+			if mins, parsed, inRange := parseNaturalMinutesToken(positionals[0]); parsed {
+				if !inRange {
+					if f.Name() == "pause" {
+						return nil, errors.New("暂停时长须为 1–1440 分钟；恢复记录请用 daylog resume")
+					}
+					return nil, errors.New("清理时长须为 1–1440 分钟")
+				}
 				name, value = "minutes", fmt.Sprintf("%d", mins)
 			}
 		}

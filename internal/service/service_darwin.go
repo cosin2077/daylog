@@ -14,6 +14,7 @@ func domain() string { return "gui/" + strconv.Itoa(os.Getuid()) }
 func loaded(root string) bool {
 	return exec.Command("/bin/launchctl", "print", domain()+"/"+Label(root)).Run() == nil
 }
+func Supported() bool          { return true }
 func IsLoaded(root string) bool { return loaded(root) }
 func launch(args ...string) error {
 	if out, err := exec.Command("/bin/launchctl", args...).CombinedOutput(); err != nil {

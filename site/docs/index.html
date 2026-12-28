@@ -67,16 +67,16 @@ header.nav{
   max-width:1360px;height:100%;margin:0 auto;padding:0 24px;
   display:flex;align-items:center;justify-content:space-between;gap:14px;
 }
-.nav-left{display:flex;align-items:center;gap:16px}
-.brand{display:inline-flex;align-items:center;gap:9px;font-weight:660;font-size:15px;letter-spacing:-.02em}
-.brand img{width:24px;height:24px;border-radius:6px}
-.crumb-sep{color:var(--muted);font-size:13px}
-.crumb-doc{font-size:13.5px;font-weight:580;color:var(--ink-2)}
-.nav-actions{display:flex;align-items:center;gap:8px}
+.nav-left{display:flex;align-items:center;gap:14px;min-width:0}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:660;font-size:15px;letter-spacing:-.02em;white-space:nowrap;flex-shrink:0}
+.brand img{width:24px;height:24px;border-radius:6px;flex:none}
+.crumb-sep{color:var(--muted);font-size:13px;flex-shrink:0}
+.crumb-doc{font-size:13.5px;font-weight:580;color:var(--ink-2);white-space:nowrap}
+.nav-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .icon-toggle{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
   height:30px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:560;color:var(--ink-2);
-  border:1px solid var(--line);background:var(--surface);transition:all .15s;
+  border:1px solid var(--line);background:var(--surface);transition:all .15s;white-space:nowrap;flex-shrink:0;
 }
 .icon-toggle svg{width:14px;height:14px;flex:none}
 .icon-toggle:hover{color:var(--ink);border-color:var(--line-strong);background:var(--surface-hover)}
@@ -148,11 +148,11 @@ main.content{
   background:var(--code-bg);border:1px solid rgba(255,255,255,.08);
 }
 .code-wrap pre{
-  margin:0;padding:15px 18px;overflow-x:auto;
+  margin:0;padding:40px 18px 16px;overflow-x:auto;
   font-family:var(--mono);font-size:12.8px;line-height:1.68;color:var(--code-ink);
 }
 .copy-btn{
-  position:absolute;top:8px;right:8px;
+  position:absolute;top:8px;right:10px;z-index:2;
   padding:4px 9px;border-radius:6px;font-size:11.5px;font-weight:560;
   border:1px solid rgba(255,255,255,.16);background:#1b1f27;color:#cbd5e1;transition:all .15s;
 }
@@ -211,7 +211,11 @@ aside.toc{
   main.content{padding:32px 32px 72px}
 }
 @media(max-width:780px){
-  .docs-shell{grid-template-columns:1fr}
+  .nav-in{padding:0 12px;gap:8px}
+  .nav-left{gap:8px}
+  .nav-actions{gap:6px}
+  .nav-ext,#theme-lbl{display:none}
+  .docs-shell{grid-template-columns:minmax(0,1fr)}
   .menu-btn{display:inline-flex}
   aside.sidebar{
     position:fixed;left:0;top:58px;bottom:0;width:270px;z-index:40;
@@ -219,7 +223,8 @@ aside.toc{
     transform:translateX(-100%);transition:transform .2s ease;
   }
   aside.sidebar.open{transform:none}
-  main.content{padding:24px 20px 64px}
+  main.content{padding:24px 16px 64px}
+  table.doc-tbl{display:block;overflow-x:auto}
   .pager{grid-template-columns:1fr}
 }
 </style>
@@ -237,14 +242,14 @@ aside.toc{
       <span id="crumb-doc" class="crumb-doc">文档</span>
     </div>
     <div class="nav-actions">
-      <a class="icon-toggle" href="/llms.txt" style="font-family:var(--mono)">llms.txt</a>
-      <button id="theme-toggle" class="icon-toggle" type="button" title="切换明暗主题">
+      <a class="icon-toggle nav-ext" href="/llms.txt" style="font-family:var(--mono)">llms.txt</a>
+      <button id="theme-toggle" class="icon-toggle" type="button" title="切换明暗主题" aria-label="切换明暗主题">
         <svg id="theme-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         <svg id="theme-ico-sun" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
         <span id="theme-lbl">暗色</span>
       </button>
       <button id="lang-toggle" class="icon-toggle" type="button">EN</button>
-      <a class="icon-toggle" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <a class="icon-toggle nav-ext" href="https://github.com/cosin2077/daylog" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     </div>
   </div>
 </header>
@@ -255,7 +260,7 @@ aside.toc{
     <div class="sb-extra">
       <a class="sb-ext-link" href="/"><span id="sb-home">← 返回官网首页</span></a>
       <a class="sb-ext-link" href="/llms.txt"><span style="font-family:var(--mono)">/llms.txt</span><span>↗</span></a>
-      <a class="sb-ext-link" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer"><span>Releases (v0.20.1)</span><span>↗</span></a>
+      <a class="sb-ext-link" href="https://github.com/cosin2077/daylog/releases/latest" target="_blank" rel="noopener noreferrer"><span>Releases (v0.20.3)</span><span>↗</span></a>
     </div>
   </aside>
 
@@ -304,8 +309,8 @@ tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-compo
 powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1</code></pre>
 
 <h2 id="first-run">启动记录与打开控制台</h2>
-<pre><code># 启动后台记录（加 --login 开启开机自启）
-daylog start --login
+<pre><code># 启动后台记录（默认开机自启；加 --no-login 仅本次启动）
+daylog start
 
 # 打开本机可视化控制台（仅监听 127.0.0.1）
 daylog web
@@ -334,8 +339,8 @@ tar -xzf $env:TEMP\\daylog-skill.tar.gz -C $env:TEMP\\daylog-skill --strip-compo
 powershell -NoProfile -File $env:TEMP\\daylog-skill\\scripts\\install-runtime.ps1</code></pre>
 
 <h2 id="first-run">Start Recording &amp; Open Console</h2>
-<pre><code># Start quiet background capture (--login enables start at login)
-daylog start --login
+<pre><code># Start quiet background capture (login startup on by default; pass --no-login to opt out)
+daylog start
 
 # Open the loopback-only visual configuration console
 daylog web
@@ -433,7 +438,7 @@ daylog report</code></pre>
       body: {
         zh: `
 <h2 id="lifecycle">录制与后台生命周期</h2>
-<pre><code>daylog start [--login]          # 初始化、校验权限并启动后台守护
+<pre><code>daylog start [--no-login]       # 初始化、校验权限并启动后台守护（默认开机自启）
 daylog stop                     # 完全停止并移除开机自启（不删数据）
 daylog restart                  # 重启后台服务（保留暂停与开机自启设置）
 daylog pause 30m                # 临时暂停录制（支持 15m / 2h 等自然时长）
@@ -461,7 +466,7 @@ daylog completion zsh|bash|fish|powershell  # 生成 Shell 自动补全脚本
 daylog doctor [--json]          # 诊断权限、配置与环境健康度</code></pre>`,
         en: `
 <h2 id="lifecycle">Capture &amp; Daemon Lifecycle</h2>
-<pre><code>daylog start [--login]          # Initialize, verify permission, and start daemon
+<pre><code>daylog start [--no-login]       # Initialize, verify permission, and start daemon (login startup on by default)
 daylog stop                     # Stop daemon and remove login startup (keeps all data)
 daylog restart                  # Restart managed daemon (preserves pause &amp; login flags)
 daylog pause 30m                # Temporarily pause capture (supports 15m, 2h, etc.)

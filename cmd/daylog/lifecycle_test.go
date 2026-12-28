@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"daylog/internal/journal"
+	"daylog/internal/service"
 )
 
 func TestStartPreparesOnceAndRecoversPermissionOrPause(t *testing.T) {
@@ -141,6 +142,26 @@ func TestStatusReportsLoginStartupState(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "data")
 	if err := execute([]string{"--data", root, "init"}); err != nil {
 		t.Fatal(err)
+	}
+	if !service.Supported() {
+		if err := setLoginStartup(root, true); err == nil || !strings.Contains(err.Error(), "不支持开机自启") {
+			t.Fatalf("expected unsupported login startup error on non-darwin/windows, got %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(home, "Library", "LaunchAgents")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected LaunchAgents dir created on unsupported OS: %v", err)
+		}
+		out, err := commandOutput(t, "--data", root, "status", "--json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var res statusResult
+		if err := json.Unmarshal(out, &res); err != nil {
+			t.Fatal(err)
+		}
+		if res.StartAtLogin {
+			t.Fatalf("expected start_at_login=false on unsupported OS, got %+v", res)
+		}
+		return
 	}
 	if err := setLoginStartup(root, true); err != nil {
 		t.Fatal(err)

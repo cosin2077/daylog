@@ -117,7 +117,7 @@ main>section{margin-top:26px}.heading{margin-bottom:12px;flex-wrap:wrap;align-it
 .focus-pill{background:var(--soft);border:1px solid var(--line);border-radius:11px;padding:9px 12px}
 .focus-pill .fk{font-size:11.5px;color:var(--muted);letter-spacing:.01em}
 .focus-pill .fv{font-size:15px;font-weight:680;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.focus-pill .fs{font-size:11.5px;color:var(--subtle);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-pill .fs{font-size:11.5px;line-height:1.4;color:var(--subtle);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
 .focus-pill.good .fv{color:var(--accent)}
 .focus-pill.warn .fv{color:var(--warn)}
 /* persona sticker badge in hero */
@@ -445,10 +445,12 @@ function analyzeFocus(v,th,work,c,typed){
  }else if(peakH>=0&&peakSec>=600){
   tips.push('黄金时段：'+pad(peakH)+':00–'+pad((peakH+1)%24)+':00 是'+who+'投入最集中的时段（'+(state.period==='day'?'':'日均 ')+duration(peakSec)+'），建议把'+nextSlot+'最重要的核心任务优先排在这里。');
  }
+const isMessagingApp=name=>/微信|wechat|telegram|slack|discord|飞书|lark|feishu|钉钉|dingtalk|teams|messages|信息|qq|mail|邮件|outlook|whatsapp|line/i.test(String(name||''));
  const recurringSrc=b7&&b7.topSources.length&&b7.topSources[0].days>=2?b7.topSources[0]:null;
  if(topSrc&&topSrc.count>=2){
   const repeatNote=recurringSrc&&recurringSrc.name===topSrc.name?'（近 '+b7.days+' 天内有 '+recurringSrc.days+' 天出现，累计 '+recurringSrc.count+' 次）':'';
-  tips.push('主要打断源：「'+topSrc.name+'」'+who+'造成了 '+topSrc.count+' 次短时切换'+repeatNote+'；建议在进入深度块前集中 10 分钟处理完消息并临时静音。');
+  const actionAdvice=isMessagingApp(topSrc.name)?'建议在进入深度块前集中 10 分钟处理完消息并临时静音。':'建议在进入深度块前先收拢并行任务，为每个专注块锁定单一主线窗口，减少高频切屏。';
+  tips.push('主要打断源：「'+topSrc.name+'」'+who+'造成了 '+topSrc.count+' 次短时切换'+repeatNote+'；'+actionAdvice);
  }else if(recurringSrc){
   tips.push('高频干扰惯犯：近 '+b7.days+' 天里「'+recurringSrc.name+'」反复在 '+recurringSrc.days+' 天中打断你的节奏（累计 '+recurringSrc.count+' 次），建议为其设定固定查看时段。');
  }else if(switches>=5&&avgStretch<900){
@@ -647,7 +649,8 @@ function renderSolarDial(v,work,workText,typed,c){
  spanText.textContent=winLabel;svg.append(spanText);
  svg.setAttribute('aria-label','活跃时段日晷表盘（'+winLabel+'）');
  const setDialVal=val=>{$('dial-val').textContent=val;$('dial-val').classList.toggle('compact',String(val).length>=5)};
- const resetDial=()=>{$('dial-eye').textContent='SOLAR FOCUS';setDialVal(workText);$('dial-sub').textContent=typed.length?'悬停弧段查看各时段明细':whoLabel()+'暂无已归类弧段'};
+ const touchDial=window.matchMedia&&window.matchMedia('(hover: none)').matches;
+ const resetDial=()=>{$('dial-eye').textContent='SOLAR FOCUS';setDialVal(workText);$('dial-sub').textContent=typed.length?(touchDial?'点选弧段查看各时段明细':'悬停或点选弧段查看明细'):whoLabel()+'暂无已归类弧段'};
  resetDial();
  for(const seg of segs){
   const f0=Math.max(0,Math.min(1,(seg.a-winStart)/winSpan));
@@ -934,7 +937,7 @@ function shareData(){const v=view();if(!v)return null;const w=v.work_time||{},wo
  return{v,period,date,stampNo,window:$('observed-window').textContent,headline,kpis,parts,top:parts.filter(c=>!c.unknown).slice(0,4),rest:parts.filter(c=>!c.unknown).slice(4).reduce((n,c)=>n+c.sec,0),unknown:parts.find(c=>c.unknown)?.sec||0,total:parts.reduce((n,c)=>n+c.sec,0)||1,rhythm,persona,peakSlot,titles,shots:sample(shareFrames(v),6),file:'daylog-'+(state.period==='day'?state.day:s0+'-'+state.period)+(share.style==='receipt'?'-receipt':'')+'.png'}}
 const loadImg=src=>new Promise(res=>{if(!src){res(null);return}const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src});
 function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
-function wrapLines(c,text,max,limit){const out=[];let line='';for(const ch of[...text]){if(c.measureText(line+ch).width>max&&line){out.push(line);line=ch.trim()?ch:'';if(out.length===limit)break}else line+=ch}if(out.length<limit&&line)out.push(line);if(out.length===limit&&out.join('').length<[...text].length){let l=[...out[limit-1]];while(l.length&&c.measureText(l.join('')+'…').width>max)l.pop();out[limit-1]=l.join('')+'…'}return out}
+function wrapLines(c,text,max,limit){const noStart=/^[、，。；：！？）》】」』·,.!?;:)\]]/,chars=[...text],out=[];let line='';for(const ch of chars){if(c.measureText(line+ch).width>max&&line){if(noStart.test(ch)){if(c.measureText(line+ch).width<=max+22){out.push(line+ch);line=''}else{const prev=[...line];if(prev.length>1){const carry=prev.pop();out.push(prev.join(''));line=carry+ch}else{out.push(line+ch);line=''}}}else{out.push(line);line=ch.trim()?ch:''}if(out.length===limit){line='';break}}else line+=ch}if(out.length<limit&&line)out.push(line);if(out.length===limit&&out.join('').length<chars.length){let l=[...out[limit-1]];while(l.length&&c.measureText(l.join('')+'…').width>max)l.pop();out[limit-1]=l.join('')+'…'}return out}
 function fitText(c,text,max){if(c.measureText(text).width<=max)return text;let chars=[...text];while(chars.length&&c.measureText(chars.join('')+'…').width>max)chars.pop();return chars.join('')+'…'}
 function drawMark(c,x,y,s){const k=s/28,g=c.createLinearGradient(x,y,x+s,y+s);g.addColorStop(0,'#47745d');g.addColorStop(1,'#254536');c.fillStyle=g;rr(c,x,y,s,s,7*k);c.fill();
  const sg=c.createLinearGradient(0,y+7*k,0,y+12*k);sg.addColorStop(0,'#f3cf88');sg.addColorStop(1,'#e7ab65');c.fillStyle=sg;c.beginPath();c.arc(x+14*k,y+12*k,5*k,Math.PI,0);c.closePath();c.fill();

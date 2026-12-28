@@ -51,6 +51,8 @@ type webServer struct {
 	setSecret        func(string) error
 	getSecret        func() string
 	deleteSecret     func() error
+	setLogin         func(bool) error
+	startsAtLogin    func() bool
 	inspectUpdate    func(context.Context, string, string) (update.Check, error)
 	applyUpdate      func(context.Context, string) (updateResult, error)
 	analyzeBatch     func(context.Context, string, journal.Config) error
@@ -128,11 +130,12 @@ type webStatusState struct {
 }
 
 type webStateResponse struct {
-	Version           string              `json:"version"`
-	DataDir           string              `json:"data_dir"`
-	OS                string              `json:"os"`
-	KeychainSupported bool                `json:"keychain_supported"`
-	Profile           string              `json:"profile"`
+	Version               string              `json:"version"`
+	DataDir               string              `json:"data_dir"`
+	OS                    string              `json:"os"`
+	KeychainSupported     bool                `json:"keychain_supported"`
+	LoginStartupSupported bool                `json:"login_startup_supported"`
+	Profile               string              `json:"profile"`
 	Config            webConfigResponse   `json:"config"`
 	Privacy           journal.PrivacyInfo `json:"privacy"`
 	Agents            []journal.AgentInfo `json:"agents"`
@@ -198,11 +201,13 @@ func webCommand(ctx context.Context, s *journal.Store, args []string) error {
 		return err
 	}
 	ws := &webServer{
-		store:        s,
-		token:        token,
-		setSecret:    native.SetSecret,
-		getSecret:    native.Secret,
-		deleteSecret: native.DeleteSecret,
+		store: s,
+		token: token,
+	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		ws.setSecret = native.SetSecret
+		ws.getSecret = native.Secret
+		ws.deleteSecret = native.DeleteSecret
 	}
 	defer ws.stopAnalyzeJob()
 	srv := &http.Server{
@@ -532,11 +537,12 @@ func (ws *webServer) buildState() (webStateResponse, error) {
 	providerReady, providerWarning := journal.ProviderReadiness(cfg, ws.resolveAPIKey(cfg))
 
 	return webStateResponse{
-		Version:           version,
-		DataDir:           ws.store.Root,
-		OS:                runtime.GOOS,
-		KeychainSupported: runtime.GOOS == "darwin" || runtime.GOOS == "windows",
-		Profile:           detectProfile(cfg),
+		Version:               version,
+		DataDir:               ws.store.Root,
+		OS:                    runtime.GOOS,
+		KeychainSupported:     runtime.GOOS == "darwin" || runtime.GOOS == "windows",
+		LoginStartupSupported: service.Supported() || ws.setLogin != nil,
+		Profile:               detectProfile(cfg),
 		Config: webConfigResponse{
 			Config:       sanitized,
 			APIKeySet:    keySet,
@@ -585,8 +591,12 @@ func (ws *webServer) readDaemonStatus() webStatusState {
 		status.TodayWorkTime = view.WorkTime
 	}
 	startAtLogin := false
-	if home, hErr := os.UserHomeDir(); hErr == nil {
-		startAtLogin = service.StartsAtLogin(home, ws.store.Root)
+	if ws.startsAtLogin != nil {
+		startAtLogin = ws.startsAtLogin()
+	} else if service.Supported() {
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			startAtLogin = service.StartsAtLogin(home, ws.store.Root)
+		}
 	}
 	out := webStatusState{
 		Running:               running,
@@ -673,7 +683,7 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	case "clear":
 		next.AI.APIKey = ""
 		if ws.deleteSecret != nil {
-			if err := ws.deleteSecret(); err != nil {
+			if err := ws.deleteSecret(); err != nil && !strings.Contains(err.Error(), "Keychain unavailable") {
 				writeJSONError(w, http.StatusInternalServerError, "清除系统凭据失败："+err.Error())
 				return
 			}
@@ -720,7 +730,11 @@ func (ws *webServer) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := next.Validate(); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "配置校验未通过："+err.Error())
+		resp := map[string]any{"ok": false, "error": "配置校验未通过：" + explainError(err).Error()}
+		if field := configValidationField(err); field != "" {
+			resp["field"] = field
+		}
+		writeJSON(w, http.StatusBadRequest, resp)
 		return
 	}
 	if err := journal.WriteJSON(filepath.Join(ws.store.Root, "config.json"), next); err != nil {
@@ -796,7 +810,11 @@ func (ws *webServer) handleDaemon(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "缺少开机自启开关参数")
 			return
 		}
-		err = setLoginStartup(ws.store.Root, *req.Login)
+		if ws.setLogin != nil {
+			err = ws.setLogin(*req.Login)
+		} else {
+			err = setLoginStartup(ws.store.Root, *req.Login)
+		}
 		if *req.Login {
 			msg = "已开启开机自启"
 		} else {
@@ -1594,6 +1612,43 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func configValidationField(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "invalid agent timeout or order"):
+		return "agent-timeout"
+	case strings.Contains(msg, "AI model is required"):
+		return "ai-model"
+	case strings.Contains(msg, "endpoint"):
+		return "ai-endpoint"
+	case strings.Contains(msg, "AI daily request budget"):
+		return "ai-max-req"
+	case strings.Contains(msg, "interval must be 10..600"):
+		return "interval"
+	case strings.Contains(msg, "idle threshold"):
+		return "idle-min"
+	case strings.Contains(msg, "invalid save interval"):
+		return "min-save"
+	case strings.Contains(msg, "invalid batch or storage bounds"):
+		return "batch-min"
+	case strings.Contains(msg, "target images"):
+		return "max-img-day"
+	case strings.Contains(msg, "report retention"):
+		return "report-days"
+	case strings.Contains(msg, "invalid power policy"):
+		return "pause-pct"
+	case strings.Contains(msg, "fallback"):
+		return "ai-fallbacks"
+	case strings.Contains(msg, "key environment variable"):
+		return "ai-key-env"
+	default:
+		return ""
+	}
 }
 
 func writeJSONError(w http.ResponseWriter, status int, msg string) {

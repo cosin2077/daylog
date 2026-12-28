@@ -24,6 +24,7 @@ type configuration struct {
 	Login      bool   `json:"login"`
 }
 
+func Supported() bool { return true }
 func Path(home, root string) string { return filepath.Join(root, "service.json") }
 func Preview(executable, root string, login bool) []byte {
 	b, _ := json.MarshalIndent(configuration{executable, root, login}, "", "  ")

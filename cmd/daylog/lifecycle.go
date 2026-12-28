@@ -345,6 +345,9 @@ func restartRecording(ctx context.Context, s *journal.Store, asJSON bool) error 
 }
 
 func setLoginStartup(root string, login bool) error {
+	if !service.Supported() {
+		return errors.New("当前系统不支持开机自启（仅支持 macOS 与 Windows）")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err

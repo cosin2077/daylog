@@ -22,7 +22,7 @@ import (
 	"daylog/internal/update"
 )
 
-var version = "0.20.2"
+var version = "0.20.3"
 
 const help = `Daylog — 自动记录今天做了什么
 
@@ -50,22 +50,22 @@ const advancedHelp = `Daylog — 高级操作
 daylog [--data 私有目录] <命令>
 
 日常
-  start [--no-login]          开始记录（默认开启登录自启；--no-login 仅本次启动）
+  start [--no-login]         开始记录（默认开机自启；--no-login 仅本次启动）
   stop                       停止记录
-  restart                    停止并重新启动后台（未运行时直接启动），保留暂停和登录自启设置
-  pause [--minutes N]         暂停 1–1440 分钟，到时自动恢复
+  restart                    停止并重启后台（保留暂停与登录自启设置）
+  pause [--minutes N]        暂停 1–1440 分钟，到时自动恢复
   resume                     恢复记录
   forget [--minutes 15]      立即清理最近 N 分钟的截图、记录与诊断日志
-  today [yesterday]           查看今天或昨天；--full 查看全部
-  report [day|week|month]     打开日／周／月报告；--no-open 只生成，--no-images 不含截图
-  status [--verbose]          查看状态；--verbose 显示详情
-  pending [--limit N]         查看待整理记录，默认最多 10 段
+  today [yesterday]          查看今天或昨天；--full 查看全部
+  report [day|week|month]    打开日／周／月报告（--no-open / --no-images）
+  status [--verbose]         查看状态；--verbose 显示详情
+  pending [--limit N]        查看待整理记录，默认最多 10 段
   analyze [--batch ID | --all [--limit N] [--retries N]]
-                             整理单段或批量整理队列（默认上限 100 段、单段重试 3 次）
+                             整理单段或批量整理（默认 100 段，单段重试 3 次）
   config [选项]              查看或修改配置
-  web [--addr 127.0.0.1:17420] [--no-open]
+  web [--addr HOST:PORT] [--no-open]
                              打开本地可视化配置控制台
-  update [--check] [--force]  安装更新；--check 只检查
+  update [--check] [--force] 安装更新；--check 只检查
   notion setup|status|check|sync|schedule|disable
                              配置、检查或执行 Notion 同步
 
@@ -78,9 +78,9 @@ daylog [--data 私有目录] <命令>
 Agent 集成
   today | report | pending | status --json
                              结构化查询；pending 含记录编号和图片路径
-  commit --file 文件或-       导入 Agent 整理好的记录
+  commit --file 文件或-      导入 Agent 整理好的记录
   prompt                     查看整理提示词
-  auth set --stdin | delete   存进系统凭据存储（不会回显），或移除密钥
+  auth set --stdin | delete  存进系统凭据存储（不回显），或移除密钥
 
 服务与验证
   init                       创建配置，不启动记录
@@ -93,7 +93,7 @@ Agent 集成
 
 每个命令可用 -h 或 daylog help <命令> 查看完整选项。
 结果命令默认显示中文，加 --json 输出结构化结果。
-service install --dry-run 默认导出平台后台配置；run 为前台进程，不输出结果文档。
+service install --dry-run 默认导出平台配置；run 为前台进程，不输出结果文档。
 
 默认不配置额外 API；启动后尝试已有 Agent（可能使用云端服务）。安装不启动录制。
 `
@@ -347,15 +347,26 @@ func executeCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		env, err := (native.Desktop{}).Environment(ctx)
-		if err != nil {
-			return err
-		}
+		env, envErr := (native.Desktop{}).Environment(ctx)
 		c, configErr := journal.ReadConfig(s.Root)
 		if asJSON {
-			return output(map[string]any{"version": version, "environment": env, "config_valid": configErr == nil, "policy": journal.PowerPolicy(c, env), "data_dir": s.Root, "model_status": doctorModels(s.Root, c), "note": "模型显示安装及最近结果，本次未截图或联网测试"})
+			res := map[string]any{
+				"version":               version,
+				"environment_available": envErr == nil,
+				"environment":           env,
+				"config_valid":          configErr == nil,
+				"data_dir":              s.Root,
+				"model_status":          doctorModels(s.Root, c),
+				"note":                  "模型显示安装及最近结果，本次未截图或联网测试",
+			}
+			if envErr != nil {
+				res["environment_error"] = envErr.Error()
+			} else {
+				res["policy"] = journal.PowerPolicy(c, env)
+			}
+			return output(res)
 		}
-		writeDoctor(os.Stdout, s.Root, env, c, configErr == nil)
+		writeDoctorWithEnvError(os.Stdout, s.Root, env, envErr, c, configErr == nil)
 		return nil
 	case "permission":
 		asJSON, err := jsonOption("permission", args[1:])

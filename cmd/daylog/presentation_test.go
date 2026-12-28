@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"runtime"
@@ -112,5 +113,32 @@ func TestWindowDisplayRemovesTerminalControlCharacters(t *testing.T) {
 	writeWindows(&out, []native.Window{{ID: 42, App: "fixture", Title: "title\x1b[2J\nnext"}})
 	if strings.Contains(out.String(), "\x1b") || !strings.Contains(out.String(), "42") {
 		t.Fatal("window title can control terminal output")
+	}
+}
+
+func TestDoctorDegradesGracefullyWithoutDesktopCaptureAndExplains0700(t *testing.T) {
+	var out bytes.Buffer
+	writeDoctorWithEnvError(&out, "/fixture", native.Environment{}, errors.New("desktop capture requires macOS or Windows"), journal.DefaultConfig(), true)
+	if !strings.Contains(out.String(), "当前系统不支持桌面截屏探测") || !strings.Contains(out.String(), "配置检查") || !strings.Contains(out.String(), "数据目录") {
+		t.Fatalf("unexpected degraded doctor output:\n%s", out.String())
+	}
+
+	s := configStore(t)
+	t.Setenv("DAYLOG_AGENT_SEARCH_PATH", t.TempDir())
+	data, err := commandOutput(t, "--data", s.Root, "doctor", "--json")
+	if err != nil {
+		t.Fatalf("doctor --json failed: %v (%s)", err, data)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("doctor --json invalid JSON: %v", err)
+	}
+	if doc["config_valid"] != true {
+		t.Fatalf("expected config_valid=true, got %+v", doc)
+	}
+
+	explained := explainError(errors.New("data directory must be a private directory (0700)")).Error()
+	if !strings.Contains(explained, "chmod 700") {
+		t.Fatalf("expected chmod 700 hint, got %q", explained)
 	}
 }

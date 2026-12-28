@@ -102,16 +102,8 @@ func writeConfig(w io.Writer, root string, c journal.Config) {
 		fmt.Fprintf(w, "  保存期限  已处理原图按文件年龄保留 %d 天 · 日记 %d 天\n", c.RawRetentionDays, c.ReportRetentionDays)
 	}
 	fmt.Fprintf(w, "  存储上限  %s · 待整理最多 %d 段\n", statusBytes(c.MaxStorageBytes), c.MaxPendingBatches)
-	blocked := "无"
-	if len(c.BlockedApps) > 0 {
-		blocked = readable(strings.Join(c.BlockedApps, "、"))
-	}
-	fmt.Fprintln(w, "  排除应用  "+blocked)
-	blockedTitles := "无"
-	if len(c.BlockedTitleKeywords) > 0 {
-		blockedTitles = readable(strings.Join(c.BlockedTitleKeywords, "、"))
-	}
-	fmt.Fprintln(w, "  排除标题  "+blockedTitles)
+	writeWrappedConfigRow(w, "排除应用", c.BlockedApps)
+	writeWrappedConfigRow(w, "排除标题", c.BlockedTitleKeywords)
 	updateSource := "尚未设置"
 	if c.Update.Source != "" {
 		updateSource = readable(c.Update.Source)
@@ -122,59 +114,114 @@ func writeConfig(w io.Writer, root string, c journal.Config) {
 	fmt.Fprintln(w, "\n修改方法：daylog config -h；结构化配置（密钥隐藏）：daylog config --json。")
 }
 
+func displayWidth(s string) int {
+	w := 0
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) || (r >= 0xFF00 && r <= 0xFFEF) || (r >= 0x3000 && r <= 0x303F) {
+			w += 2
+		} else {
+			w++
+		}
+	}
+	return w
+}
+
+func writeWrappedConfigRow(w io.Writer, label string, items []string) {
+	prefix := "  " + label + "  "
+	if len(items) == 0 {
+		fmt.Fprintln(w, prefix+"无")
+		return
+	}
+	indent := strings.Repeat(" ", displayWidth(prefix))
+	const maxCols = 78
+	line := prefix
+	curWidth := displayWidth(prefix)
+	for i, raw := range items {
+		item := readable(raw)
+		sep := ""
+		if i > 0 {
+			sep = "、"
+		}
+		part := sep + item
+		partWidth := displayWidth(part)
+		if i > 0 && curWidth+partWidth > maxCols {
+			fmt.Fprintln(w, line+"、")
+			line = indent + item
+			curWidth = displayWidth(line)
+		} else {
+			line += part
+			curWidth += partWidth
+		}
+	}
+	fmt.Fprintln(w, line)
+}
+
 func writeDoctor(w io.Writer, root string, env native.Environment, c journal.Config, valid bool) {
+	writeDoctorWithEnvError(w, root, env, nil, c, valid)
+}
+
+func writeDoctorWithEnvError(w io.Writer, root string, env native.Environment, envErr error, c journal.Config, valid bool) {
 	fmt.Fprintf(w, "Daylog %s · 运行检查\n", version)
-	permission := "未授权，请运行 daylog start 按系统提示开启"
-	if env.Permission {
-		permission = "已授权"
-	}
-	if runtime.GOOS == "windows" {
-		doctorRow(w, "捕获方式", cGreen(w, "✓")+" 当前用户桌面")
+	if envErr != nil {
+		doctorRow(w, "运行环境", cAmber(w, "!")+" 当前系统不支持桌面截屏探测（"+readable(envErr.Error())+"）")
+		if valid {
+			doctorRow(w, "配置检查", cGreen(w, "✓")+" 正常")
+		} else {
+			doctorRow(w, "配置检查", cRed(w, "✕")+" 无效，请检查 config.json；暂不能判断整理策略")
+		}
 	} else {
-		icon := cRed(w, "✕")
+		permission := "未授权，请运行 daylog start 按系统提示开启"
 		if env.Permission {
-			icon = cGreen(w, "✓")
+			permission = "已授权"
 		}
-		doctorRow(w, "录屏权限", icon+" "+permission)
-	}
-	power := "外接电源"
-	if env.OnBattery {
-		power = "电池供电"
-	}
-	if env.BatteryPercent >= 0 {
-		power += fmt.Sprintf(" · %d%%", env.BatteryPercent)
-	}
-	doctorRow(w, "电源状态", power)
-	doctorRow(w, "低电量模式", enabled(env.LowPower))
-	thermal := "未知"
-	if env.Thermal >= 0 && env.Thermal < 4 {
-		thermal = []string{"正常", "偏热", "较高", "严重"}[env.Thermal]
-	}
-	doctorRow(w, "系统热状态", thermal)
-	screen := "可用"
-	if env.Locked {
-		screen = "已锁定"
-	} else if env.ScreenOff {
-		screen = "屏幕休眠"
-	}
-	doctorRow(w, "屏幕状态", screen)
-	if valid {
-		doctorRow(w, "配置检查", cGreen(w, "✓")+" 正常")
-		policy := journal.PowerPolicy(c, env)
-		text := "允许整理"
-		icon := cGreen(w, "✓")
-		if !policy.CanAnalyze {
-			text = "暂缓整理"
-			icon = cAmber(w, "!")
+		if runtime.GOOS == "windows" {
+			doctorRow(w, "捕获方式", cGreen(w, "✓")+" 当前用户桌面")
+		} else {
+			icon := cRed(w, "✕")
+			if env.Permission {
+				icon = cGreen(w, "✓")
+			}
+			doctorRow(w, "录屏权限", icon+" "+permission)
 		}
-		if policy.PauseReason != "" {
-			text += " · " + recordingReason(policy.PauseReason)
-		} else if env.OnBattery && !c.Power.AnalyzeOnBattery {
-			text += " · 电池供电，接通电源后再处理"
+		power := "外接电源"
+		if env.OnBattery {
+			power = "电池供电"
 		}
-		doctorRow(w, "整理策略", icon+" "+text)
-	} else {
-		doctorRow(w, "配置检查", cRed(w, "✕")+" 无效，请检查 config.json；暂不能判断整理策略")
+		if env.BatteryPercent >= 0 {
+			power += fmt.Sprintf(" · %d%%", env.BatteryPercent)
+		}
+		doctorRow(w, "电源状态", power)
+		doctorRow(w, "低电量模式", enabled(env.LowPower))
+		thermal := "未知"
+		if env.Thermal >= 0 && env.Thermal < 4 {
+			thermal = []string{"正常", "偏热", "较高", "严重"}[env.Thermal]
+		}
+		doctorRow(w, "系统热状态", thermal)
+		screen := "可用"
+		if env.Locked {
+			screen = "已锁定"
+		} else if env.ScreenOff {
+			screen = "屏幕休眠"
+		}
+		doctorRow(w, "屏幕状态", screen)
+		if valid {
+			doctorRow(w, "配置检查", cGreen(w, "✓")+" 正常")
+			policy := journal.PowerPolicy(c, env)
+			text := "允许整理"
+			icon := cGreen(w, "✓")
+			if !policy.CanAnalyze {
+				text = "暂缓整理"
+				icon = cAmber(w, "!")
+			}
+			if policy.PauseReason != "" {
+				text += " · " + recordingReason(policy.PauseReason)
+			} else if env.OnBattery && !c.Power.AnalyzeOnBattery {
+				text += " · 电池供电，接通电源后再处理"
+			}
+			doctorRow(w, "整理策略", icon+" "+text)
+		} else {
+			doctorRow(w, "配置检查", cRed(w, "✕")+" 无效，请检查 config.json；暂不能判断整理策略")
+		}
 	}
 	for _, model := range doctorModels(root, c) {
 		text := model.State

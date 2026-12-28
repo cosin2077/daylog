@@ -49,25 +49,31 @@ func cAmber(w io.Writer, text string) string { return ansi(w, "33", text) }
 func cRed(w io.Writer, text string) string   { return ansi(w, "31", text) }
 func cCyan(w io.Writer, text string) string  { return ansi(w, "36", text) }
 
-// parseNaturalMinutes accepts plain integers ("30") or Go/natural durations ("30m", "1h", "1.5h", "1h30m").
-func parseNaturalMinutes(raw string) (int, bool) {
+// parseNaturalMinutesToken distinguishes an out-of-range duration token from an unparseable token.
+func parseNaturalMinutesToken(raw string) (mins int, parsed bool, inRange bool) {
 	s := strings.TrimSpace(strings.ToLower(raw))
 	if s == "" {
-		return 0, false
+		return 0, false, false
 	}
 	if n, err := strconv.Atoi(s); err == nil {
-		return n, n >= 1 && n <= 1440
+		return n, true, n >= 1 && n <= 1440
 	}
 	s = strings.TrimSuffix(s, "mins")
 	s = strings.TrimSuffix(s, "min")
 	if n, err := strconv.Atoi(s); err == nil {
-		return n, n >= 1 && n <= 1440
+		return n, true, n >= 1 && n <= 1440
 	}
 	if d, err := time.ParseDuration(s); err == nil {
-		mins := int(math.Round(d.Minutes()))
-		return mins, mins >= 1 && mins <= 1440
+		mins = int(math.Round(d.Minutes()))
+		return mins, true, mins >= 1 && mins <= 1440
 	}
-	return 0, false
+	return 0, false, false
+}
+
+// parseNaturalMinutes accepts plain integers ("30") or Go/natural durations ("30m", "1h", "1.5h", "1h30m").
+func parseNaturalMinutes(raw string) (int, bool) {
+	mins, _, ok := parseNaturalMinutesToken(raw)
+	return mins, ok
 }
 
 // parseNaturalDate accepts "today", "yesterday", relative offsets ("-1", "-2"), or YYYY-MM-DD.
@@ -179,7 +185,12 @@ func writeTodayMiniCoach(w io.Writer, view journal.PeriodReport) {
 	// Single concrete tip
 	var tip string
 	if len(c.FragmentSources) > 0 && c.FragmentSources[0].Count >= 2 {
-		tip = fmt.Sprintf("建议在深度块前集中处理「%s」消息并临时静音，减少上下文恢复损耗。", readable(c.FragmentSources[0].Name))
+		name := readable(c.FragmentSources[0].Name)
+		if isMessagingAppName(name) {
+			tip = fmt.Sprintf("建议在深度块前集中处理「%s」消息并临时静音，减少上下文恢复损耗。", name)
+		} else {
+			tip = fmt.Sprintf("「%s」出现较多高频切屏，建议为每个深度块锁定单一主线窗口以减少恢复损耗。", name)
+		}
 	} else if c.TaskSwitches >= 6 && c.LongestSeconds < 900 {
 		tip = "切换偏频繁，建议明天用 25–45 分钟单任务免打扰时间块保护核心推进。"
 	} else if c.LongestSeconds >= 1800 {
@@ -189,6 +200,16 @@ func writeTodayMiniCoach(w io.Writer, view journal.PeriodReport) {
 		fmt.Fprintln(w, cCyan(w, "微调建议  ")+tip)
 	}
 	fmt.Fprintln(w)
+}
+
+func isMessagingAppName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	for _, kw := range []string{"微信", "wechat", "telegram", "slack", "discord", "飞书", "lark", "feishu", "钉钉", "dingtalk", "teams", "messages", "信息", "qq", "mail", "邮件", "outlook", "whatsapp", "line"} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 func displayPadRight(s string, width int) string {

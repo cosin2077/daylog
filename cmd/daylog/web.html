@@ -124,18 +124,25 @@ button{cursor:pointer}
   max-width:1120px;margin:0 auto;padding:26px 24px 120px;
   display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start;
 }
+.shell main{min-width:0}
 .sidebar{
-  position:sticky;top:76px;
+  position:sticky;top:76px;min-width:0;
   display:flex;flex-direction:column;gap:14px;
 }
 .nav{
   display:flex;flex-direction:column;gap:4px;
 }
 @media(max-width:860px){
-  .shell{grid-template-columns:1fr;padding:18px 16px 120px;gap:18px}
-  .sidebar{position:static}
-  .nav{flex-direction:row;overflow-x:auto;padding-bottom:4px}
-  .nav-item{white-space:nowrap;flex:none}
+  .shell{grid-template-columns:minmax(0,1fr);padding:16px 14px 120px;gap:16px}
+  .sidebar{display:contents}
+  .nav{order:0;flex-direction:row;overflow-x:auto;max-width:100%;min-width:0;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+  .nav-item{white-space:nowrap;flex:none;padding:8px 12px}
+  .shell main{order:1}
+  .nav-meta,.nav-gh{order:2}
+}
+@media(max-width:640px){
+  .topbar-in{padding:10px 14px;gap:10px}
+  .top-right{gap:6px}
 }
 .nav-item{
   display:flex;align-items:center;gap:10px;
@@ -266,6 +273,7 @@ button{cursor:pointer}
   outline:none;transition:border-color .15s,box-shadow .15s;
 }
 .input:focus{border-color:var(--solar);box-shadow:0 0 0 3px var(--solar-soft)}
+.input.invalid{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
 
 /* Switch row */
 .switch-row{
@@ -362,15 +370,15 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .savebar{
   position:fixed;left:50%;bottom:20px;
   transform:translate(-50%,calc(100% + 44px));
-  opacity:0;pointer-events:none;
+  opacity:0;visibility:hidden;pointer-events:none;
   z-index:50;width:min(680px,calc(100vw - 32px));
   padding:12px 16px;border-radius:16px;
   background:var(--surface-solid);border:1px solid var(--solar);
   box-shadow:0 18px 50px rgba(0,0,0,.55);
   display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
-  transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease;
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease,visibility 0s linear .22s;
 }
-.savebar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.savebar.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease,visibility 0s}
 .savebar-text{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:580}
 .savebar-dot{width:9px;height:9px;border-radius:50%;background:var(--solar);box-shadow:0 0 10px var(--solar)}
 
@@ -492,7 +500,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 .warn-banner-desc{font-size:13px;color:var(--muted);line-height:1.5}
 .btn:focus-visible,.nav-item:focus-visible,.nav-gh:focus-visible,.choice:focus-visible,.seg button:focus-visible,.quick-chip:focus-visible,.cdd-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .switch input:focus-visible + .slider{outline:2px solid var(--accent);outline-offset:2px}
-@media(max-width:480px){.toast-wrap{left:14px;right:14px;max-width:none}}
+@media(max-width:640px){.toast-wrap{top:auto;bottom:84px;left:14px;right:14px;max-width:none}}
 </style>
 </head>
 <body>
@@ -532,7 +540,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 <div class="shell">
   <aside class="sidebar">
     <nav class="nav" aria-label="配置导航">
-      <button class="nav-item active" data-sec="overview" type="button">
+      <button class="nav-item active" data-sec="overview" type="button" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         概览与状态
       </button>
@@ -1031,7 +1039,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     <section id="sec-notion" class="section">
       <div class="sec-head">
         <h1>Notion 自动同步</h1>
-        <p>每天一页自动汇总活动记录，支持多设备按时间交叉合并，绝不上传截图。Token 加密保存于本地 <code class="mono">~/.daylog/integrations/credentials.enc</code>。</p>
+        <p>每天一页自动汇总活动记录，支持多设备按时间交叉合并，绝不上传截图。Token 加密保存于本地 <code id="notion-cred-path" class="mono">~/.daylog/integrations/credentials.enc</code>。</p>
       </div>
 
       <div class="card">
@@ -1112,7 +1120,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 </div>
 
 <!-- Floating Save Bar -->
-<div id="savebar" class="savebar" role="region" aria-live="polite">
+<div id="savebar" class="savebar" role="region" aria-live="polite" aria-hidden="true" inert>
   <div class="savebar-text">
     <span class="savebar-dot"></span>
     <span>你有未保存的配置更改</span>
@@ -1171,16 +1179,31 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   // Navigation
   function showSection(name){
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.sec === name));
+    document.querySelectorAll('.nav-item').forEach(b => {
+      const active = b.dataset.sec === name;
+      b.classList.toggle('active', active);
+      if(active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 'sec-' + name));
   }
   document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => showSection(b.dataset.sec)));
   document.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => showSection(b.dataset.jump)));
 
-  // Toast notifications
+  // Toast notifications (bounded stack & dedup)
   function toast(msg, kind, actionLabel, onAction){
+    const wrap = $('toasts');
+    for(const existing of Array.from(wrap.children)){
+      if(existing.dataset && existing.dataset.msg === msg){
+        existing.remove();
+      }
+    }
+    while(wrap.children.length >= 2){
+      wrap.firstElementChild.remove();
+    }
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || 'ok');
+    el.dataset.msg = msg;
     const span = document.createElement('span');
     span.textContent = msg;
     el.appendChild(span);
@@ -1191,8 +1214,8 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
       btn.onclick = () => { el.remove(); onAction(); };
       el.appendChild(btn);
     }
-    $('toasts').appendChild(el);
-    setTimeout(() => { if(el.parentNode) el.remove(); }, actionLabel ? 9000 : 4200);
+    wrap.appendChild(el);
+    setTimeout(() => { if(el.parentNode) el.remove(); }, actionLabel ? 8500 : 3200);
   }
 
   async function parseAPIResponse(r){
@@ -1201,7 +1224,11 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     if(text){
       try{ data = JSON.parse(text); }catch(_){ data = { error: text.slice(0, 200) }; }
     }
-    if(!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    if(!r.ok){
+      const err = new Error(data.error || ('HTTP ' + r.status));
+      if(data.field) err.field = data.field;
+      throw err;
+    }
     return data;
   }
   async function apiGet(path){
@@ -1231,9 +1258,48 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     return 'agent';
   }
 
+  function clearInvalidFields(){
+    document.querySelectorAll('.input.invalid').forEach(el => el.classList.remove('invalid'));
+  }
+  function highlightInvalidField(field){
+    const map = {
+      'agent-timeout': { id: 'agent-timeout', sec: 'ai' },
+      'ai-endpoint':   { id: 'api-endpoint', sec: 'ai' },
+      'ai-model':      { id: aiMode === 'ollama' ? 'ollama-model' : (aiMode === 'lmstudio' ? 'lmstudio-model' : 'api-model'), sec: 'ai' },
+      'ai-max-req':    { id: 'api-max-req', sec: 'ai' },
+      'ai-fallbacks':  { id: 'fallback-input', sec: 'ai' },
+      'ai-key-env':    { id: 'api-key-env', sec: 'ai' },
+      'interval':      { id: 'adv-interval', sec: 'capture' },
+      'idle-min':      { id: 'idle-minutes', sec: 'capture' },
+      'min-save':      { id: 'adv-minsave', sec: 'capture' },
+      'batch-min':     { id: 'adv-batch', sec: 'capture' },
+      'max-img-day':   { id: 'adv-max-day-img', sec: 'capture' },
+      'report-days':   { id: 'adv-report-days', sec: 'capture' },
+      'pause-pct':     { id: 'pause-below', sec: 'capture' }
+    };
+    const hit = map[field];
+    if(!hit) return;
+    showSection(hit.sec);
+    const el = $(hit.id);
+    if(!el) return;
+    const adv = el.closest('details.adv');
+    if(adv) adv.open = true;
+    el.classList.add('invalid');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus();
+  }
+  document.addEventListener('input', e => {
+    if(e.target && e.target.classList && e.target.classList.contains('invalid')){
+      e.target.classList.remove('invalid');
+    }
+  });
+
   function setDirty(v){
     dirty = v;
-    $('savebar').classList.toggle('show', dirty);
+    const bar = $('savebar');
+    bar.classList.toggle('show', dirty);
+    bar.inert = !dirty;
+    bar.setAttribute('aria-hidden', dirty ? 'false' : 'true');
   }
 
   function fmtDur(sec){
@@ -1252,6 +1318,9 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
   function renderAll(){
     if(!serverState || !draft) return;
     $('data-dir-text').textContent = serverState.data_dir;
+    const sep = serverState.data_dir && serverState.data_dir.includes('\\') ? '\\' : '/';
+    const credPath = (serverState.data_dir || '~/.daylog').replace(/[\\/]+$/, '') + sep + 'integrations' + sep + 'credentials.enc';
+    if($('notion-cred-path')) $('notion-cred-path').textContent = credPath;
     $('kact-keychain-btn').classList.toggle('hidden', !serverState.keychain_supported);
 
     renderOverview();
@@ -1309,7 +1378,12 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     $('stat-storage').textContent = fmtBytes(st.storage_bytes);
 
     $('act-start').classList.toggle('hidden', st.running);
-    $('act-login').checked = st.running ? !!st.start_at_login : stoppedLoginPref;
+    const loginSupported = serverState.login_startup_supported !== false;
+    $('act-login').disabled = !loginSupported;
+    $('act-login-wrap').style.opacity = loginSupported ? '' : '.55';
+    $('act-login-wrap').style.cursor = loginSupported ? 'pointer' : 'not-allowed';
+    $('act-login-wrap').title = loginSupported ? '开机登录时自动在后台启动 Daylog' : '当前系统不支持开机自启（仅支持 macOS / Windows）';
+    $('act-login').checked = loginSupported ? (st.running ? !!st.start_at_login : stoppedLoginPref) : false;
     $('act-pause').classList.toggle('hidden', !st.running || st.paused);
     $('act-resume').classList.toggle('hidden', !st.running || !st.paused);
     $('act-restart').classList.toggle('hidden', !st.running);
@@ -1714,7 +1788,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
     setDirty(true);
     renderAI();
   }));
-  $('agent-timeout').addEventListener('input', e => { draft.agent.timeout_seconds = Number(e.target.value) || 180; setDirty(true); });
+  $('agent-timeout').addEventListener('input', e => { draft.agent.timeout_seconds = e.target.value === '' ? 0 : Number(e.target.value); setDirty(true); });
   $('ai-fallback-toggle').addEventListener('change', e => {
     draft.ai.fallback_after_agents = e.target.checked;
     draft.ai.enabled = e.target.checked;
@@ -2071,12 +2145,14 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
 
   // Save & Discard config
   $('discard-btn').addEventListener('click', () => {
+    clearInvalidFields();
     applyServerState(serverState, true);
     toast('已放弃未保存更改', 'ok');
   });
   $('save-btn').addEventListener('click', async () => {
     const btn = $('save-btn');
     btn.disabled = true;
+    clearInvalidFields();
     try{
       let apiKeyAction = keyAction === 'set_env' ? 'clear' : keyAction;
       const payload = {
@@ -2096,6 +2172,7 @@ details.adv[open] .adv-arrow::after{content:"收起 ▴"}
         toast('配置已保存到 config.json', 'ok');
       }
     }catch(err){
+      if(err && err.field) highlightInvalidField(err.field);
       toast(err.message, 'err');
     }finally{
       btn.disabled = false;

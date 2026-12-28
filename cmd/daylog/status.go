@@ -114,8 +114,10 @@ func statusCommand(s *journal.Store, args []string) error {
 		status.ReportHasNewAnalysis = status.LastAnalysis != nil && status.LastAnalysis.After(at)
 	}
 	startAtLogin := false
-	if home, hErr := os.UserHomeDir(); hErr == nil {
-		startAtLogin = service.StartsAtLogin(home, s.Root)
+	if service.Supported() {
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			startAtLogin = service.StartsAtLogin(home, s.Root)
+		}
 	}
 	if *asJSON {
 		state := "stopped"

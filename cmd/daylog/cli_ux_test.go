@@ -78,6 +78,25 @@ func TestExpandCommandAliasAndFlagTypoHints(t *testing.T) {
 		t.Fatalf("natural today -2 failed: date=%q err=%v", *date, err)
 	}
 
+	// Out-of-range natural durations explain 1-1440 bounds instead of "unsupported positional".
+	for _, tc := range []struct {
+		cmd string
+		arg string
+		want string
+	}{
+		{"pause", "0m", "暂停时长须为 1–1440 分钟"},
+		{"pause", "2000m", "暂停时长须为 1–1440 分钟"},
+		{"forget", "0m", "清理时长须为 1–1440 分钟"},
+		{"forget", "2000m", "清理时长须为 1–1440 分钟"},
+	} {
+		f := flags(tc.cmd)
+		f.Int("minutes", 15, "minutes")
+		err := f.Parse([]string{tc.arg})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s %s: expected %q, got %v", tc.cmd, tc.arg, tc.want, err)
+		}
+	}
+
 	// Flag typo suggestion
 	ef := flags("pause")
 	ef.Int("minutes", 30, "minutes")
@@ -104,10 +123,24 @@ func TestWriteTodayMiniCoachAndCompletion(t *testing.T) {
 	}
 	writeTodayMiniCoach(&buf, view)
 	out := buf.String()
-	if !strings.Contains(out, "深度产出 67%") || !strings.Contains(out, "主要干扰 微信（3次）") || !strings.Contains(out, "微调建议") {
+	if !strings.Contains(out, "深度产出 67%") || !strings.Contains(out, "主要干扰 微信（3次）") || !strings.Contains(out, "静音") {
 		t.Fatalf("unexpected mini coach output:\n%s", out)
+	}
+	buf.Reset()
+	view.Continuity.FragmentSources = []journal.FragmentSource{{Name: "VS Code", Count: 4}}
+	writeTodayMiniCoach(&buf, view)
+	if strings.Contains(buf.String(), "静音") || !strings.Contains(buf.String(), "单一主线窗口") {
+		t.Fatalf("non-IM app should not get mute-message advice:\n%s", buf.String())
 	}
 	if err := completionCommand([]string{"invalid-shell"}); err == nil {
 		t.Fatal("expected error for unsupported shell")
+	}
+}
+
+func TestAdvancedHelpFits80Columns(t *testing.T) {
+	for i, line := range strings.Split(advancedHelp, "\n") {
+		if w := displayWidth(line); w > 80 {
+			t.Fatalf("advancedHelp line %d exceeds 80 columns (%d): %q", i+1, w, line)
+		}
 	}
 }

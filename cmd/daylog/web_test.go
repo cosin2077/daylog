@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"daylog/internal/journal"
+	"daylog/internal/service"
 	"daylog/internal/update"
 )
 
@@ -482,7 +483,39 @@ func TestWebDaemonSetLoginTogglesStartupState(t *testing.T) {
 	if err := s.Init(); err != nil {
 		t.Fatal(err)
 	}
-	ws := &webServer{store: s, token: "tok-login"}
+
+	// Verify real unsupported-OS rejection creates no plist.
+	if !service.Supported() {
+		rawWS := &webServer{store: s, token: "tok-raw"}
+		rawH := rawWS.routes()
+		req := localReq(http.MethodPost, "/api/daemon", strings.NewReader(`{"action":"set_login","login":true}`))
+		req.Header.Set("X-Daylog-Token", rawWS.token)
+		rec := httptest.NewRecorder()
+		rawH.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "不支持开机自启") {
+			t.Fatalf("expected 400 unsupported login startup on Linux, got %d %s", rec.Code, rec.Body.String())
+		}
+		if _, err := os.Stat(filepath.Join(home, "Library", "LaunchAgents")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected LaunchAgents dir created: %v", err)
+		}
+		stateRec := httptest.NewRecorder()
+		rawH.ServeHTTP(stateRec, localReq(http.MethodGet, "/api/state", nil))
+		var st webStateResponse
+		if err := json.Unmarshal(stateRec.Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+		if st.LoginStartupSupported {
+			t.Fatalf("expected login_startup_supported=false on unsupported OS")
+		}
+	}
+
+	loginEnabled := false
+	ws := &webServer{
+		store:         s,
+		token:         "tok-login",
+		setLogin:      func(v bool) error { loginEnabled = v; return nil },
+		startsAtLogin: func() bool { return loginEnabled },
+	}
 	h := ws.routes()
 
 	// Missing login flag is rejected.
@@ -527,5 +560,62 @@ func TestWebDaemonSetLoginTogglesStartupState(t *testing.T) {
 	}
 	if !resp.OK || resp.State.Status.StartAtLogin {
 		t.Fatalf("expected start_at_login=false after disable, got %+v", resp.State.Status)
+	}
+}
+
+func TestWebClearKeychainUnavailableAndValidationField(t *testing.T) {
+	s, err := journal.Open(filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := journal.ReadConfig(s.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AI.APIKey = "sk-local-plain"
+	if err := journal.WriteJSON(filepath.Join(s.Root, "config.json"), cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	// Clear succeeds even if deleteSecret returns Keychain unavailable (Linux fallback).
+	ws := &webServer{
+		store:        s,
+		token:        "tok-clear",
+		deleteSecret: func() error { return errors.New("Keychain unavailable outside macOS") },
+	}
+	h := ws.routes()
+	body, _ := json.Marshal(webConfigSaveRequest{Config: cfg, APIKeyAction: "clear"})
+	req := localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on clear when keychain unavailable, got %d %s", rec.Code, rec.Body.String())
+	}
+	reloaded, err := journal.ReadConfig(s.Root)
+	if err != nil || reloaded.AI.APIKey != "" {
+		t.Fatalf("expected plain api_key cleared, got %q %v", reloaded.AI.APIKey, err)
+	}
+
+	// Invalid agent timeout returns localized Chinese error and field hint.
+	bad := reloaded
+	bad.Agent.TimeoutSeconds = 5
+	body, _ = json.Marshal(webConfigSaveRequest{Config: bad, APIKeyAction: "keep"})
+	req = localReq(http.MethodPost, "/api/config", bytes.NewReader(body))
+	req.Header.Set("X-Daylog-Token", ws.token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid timeout, got %d %s", rec.Code, rec.Body.String())
+	}
+	var errResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+		t.Fatal(err)
+	}
+	if errResp["field"] != "agent-timeout" || !strings.Contains(errResp["error"].(string), "10–600") {
+		t.Fatalf("expected localized timeout error with field hint, got %+v", errResp)
 	}
 }
